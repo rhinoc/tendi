@@ -1324,6 +1324,10 @@ fn codex_home(ctx: &ProviderContext) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".codex"))
 }
 
+fn global_instruction_files(home: &Path) -> [(&'static str, PathBuf); 2] {
+    ["AGENTS.override.md", "AGENTS.md"].map(|name| (name, home.join(name)))
+}
+
 fn codex_home_from_system() -> Option<PathBuf> {
     dirs::home_dir().map(|home| {
         codex_home(&ProviderContext {
@@ -3717,19 +3721,26 @@ impl super::AgentProvider for CodexProvider {
         true
     }
 
+    fn global_rule_locations(&self, ctx: &ProviderContext) -> Vec<(&'static str, PathBuf)> {
+        let [override_file, default_file] = global_instruction_files(&codex_home(ctx));
+        vec![if override_file.1.is_file() {
+            override_file
+        } else {
+            default_file
+        }]
+    }
+
     fn scan_rules(
         &self,
         ctx: &ProviderContext,
         rules_out: &mut Vec<RuleRecord>,
         warnings: &mut Vec<String>,
-        order: &mut usize,
     ) {
         let codex_home = codex_home(ctx);
         for (scope, path) in codex_model_instructions_files(ctx) {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "model-instructions-file",
                 &scope,
@@ -3739,16 +3750,12 @@ impl super::AgentProvider for CodexProvider {
         rules::add_first_rule_file(
             rules_out,
             warnings,
-            order,
             self.kind(),
             "global",
-            vec![
-                (
-                    "AGENTS.override.md".to_string(),
-                    codex_home.join("AGENTS.override.md"),
-                ),
-                ("AGENTS.md".to_string(), codex_home.join("AGENTS.md")),
-            ],
+            global_instruction_files(&codex_home)
+                .into_iter()
+                .map(|(name, path)| (name.to_string(), path))
+                .collect(),
         );
 
         let fallback_names = codex_project_doc_fallbacks(ctx);
@@ -3765,14 +3772,7 @@ impl super::AgentProvider for CodexProvider {
                     .iter()
                     .map(|name| (name.clone(), dir.join(name))),
             );
-            rules::add_first_rule_file(
-                rules_out,
-                warnings,
-                order,
-                self.kind(),
-                "project",
-                candidates,
-            );
+            rules::add_first_rule_file(rules_out, warnings, self.kind(), "project", candidates);
         }
     }
 

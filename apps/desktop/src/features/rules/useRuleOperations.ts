@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 
 import { selectionDeleteErrorLabel } from "../../lib/action-labels.ts";
+import type { RuleRecord } from "../../lib/rules.ts";
 import type { CatalogMutationResponse } from "../../lib/runtime-gateway.ts";
 
 type RuleDeleteCandidate = {
-  rule: { path: string };
+  rule: RuleRecord;
 };
 
 type UseRuleOperationsOptions = {
@@ -29,24 +30,23 @@ export function useRuleOperations({
   const deletingRef = useRef(false);
 
   const filterDeletableRules = useCallback(<T extends RuleDeleteCandidate>(items: readonly T[]): T[] => (
-    items.filter((item) => Boolean(item.rule.path))
+    items.filter((item) => item.rule.sources.length > 0)
   ), []);
 
-  const confirmDeleteRules = useCallback(async (targets: readonly RuleDeleteCandidate[]): Promise<boolean> => {
-    const deletableTargets = filterDeletableRules(targets);
-    if (deletableTargets.length === 0 || deletingRef.current) return false;
+  const confirmDeleteRules = useCallback(async (paths: string[]): Promise<boolean> => {
+    if (paths.length === 0 || deletingRef.current) return false;
     deletingRef.current = true;
     setDeleting(true);
     setDeleteError("");
     try {
-      const result = await onDeleteRules?.(deletableTargets.map((item) => item.rule.path));
+      const result = await onDeleteRules?.(paths);
       const error = operationError(result);
       if (error) {
         setDeleteError(error);
         return false;
       }
       if (!result) {
-        setDeleteError(selectionDeleteErrorLabel("rule", deletableTargets.length));
+        setDeleteError(selectionDeleteErrorLabel("rule", paths.length));
         return false;
       }
       clearPendingDelete();
@@ -59,7 +59,7 @@ export function useRuleOperations({
       deletingRef.current = false;
       setDeleting(false);
     }
-  }, [clearPendingDelete, clearSelection, filterDeletableRules, onDeleteRules]);
+  }, [clearPendingDelete, clearSelection, onDeleteRules]);
 
   const clearDeleteError = useCallback(() => setDeleteError(""), []);
 

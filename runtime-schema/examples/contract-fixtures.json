@@ -118,6 +118,19 @@
       "profile": "fixture"
     },
     "rules_list": {},
+    "rules_list_grouped": {},
+    "rule_locations_get": {
+      "resolved_path": "fixture"
+    },
+    "rule_locations_update": {
+      "resolved_path": "fixture",
+      "add_paths": [
+        "fixture"
+      ],
+      "remove_paths": [
+        "fixture"
+      ]
+    },
     "rule_file_read": {
       "path": "fixture"
     },
@@ -427,6 +440,9 @@
     "config_profile_create": [],
     "config_profile_set": [],
     "rules_list": [],
+    "rules_list_grouped": [],
+    "rule_locations_get": [],
+    "rule_locations_update": [],
     "rule_file_read": [],
     "rule_file_save": [],
     "rule_file_delete_many": [],
@@ -1311,6 +1327,39 @@
         "sha256": "fixture"
       }
     ],
+    "rules_list_grouped": [
+      {
+        "resolved_path": "fixture",
+        "sources": [
+          {
+            "agent": "codex",
+            "kind": "fixture",
+            "scope": "fixture",
+            "path": "fixture"
+          }
+        ],
+        "sha256": "fixture"
+      }
+    ],
+    "rule_locations_get": [
+      {
+        "path": "fixture",
+        "agent": "codex",
+        "state": "current"
+      }
+    ],
+    "rule_locations_update": {
+      "resolved_path": "fixture",
+      "sources": [
+        {
+          "agent": "codex",
+          "kind": "fixture",
+          "scope": "fixture",
+          "path": "fixture"
+        }
+      ],
+      "sha256": "fixture"
+    },
     "rule_file_read": {
       "path": "fixture",
       "content": "fixture",
@@ -3032,6 +3081,21 @@
       "result": null
     },
     "rules_list": {
+      "jsonrpc": "1.0",
+      "id": "invalid",
+      "result": null
+    },
+    "rules_list_grouped": {
+      "jsonrpc": "1.0",
+      "id": "invalid",
+      "result": null
+    },
+    "rule_locations_get": {
+      "jsonrpc": "1.0",
+      "id": "invalid",
+      "result": null
+    },
+    "rule_locations_update": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null

@@ -249,11 +249,13 @@ fn temp_database_real_rule_requests_wait_outside_workers_and_settings_still_comp
     let store = tendi_core::storage::Store::open(&root.join("state.db")).unwrap();
     let scan = tendi_core::rules::RuleScan {
         rules: vec![tendi_core::rules::RuleRecord {
-            agents: vec![tendi_core::AgentKind::Shared],
-            kind: "instruction".into(),
-            scope: "project".into(),
-            path: path.clone(),
-            order: 0,
+            resolved_path: path.canonicalize().unwrap(),
+            sources: vec![tendi_core::rules::RuleSource {
+                agent: tendi_core::AgentKind::Shared,
+                kind: "instruction".into(),
+                scope: "project".into(),
+                path: path.clone(),
+            }],
             sha256: initial.sha256.clone(),
         }],
         warnings: vec![],

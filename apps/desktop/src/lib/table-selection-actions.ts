@@ -4,6 +4,7 @@ export enum TableSelectionActionId {
   CopyPath = "copy-path",
   Reveal = "reveal",
   Edit = "edit",
+  Locations = "locations",
   Enable = "enable",
   Disable = "disable",
   Delete = "delete",
@@ -57,7 +58,7 @@ export function promptSelectionActionIds(selectionCount: number) {
 }
 
 export function ruleSelectionActionIds(selectionCount: number) {
-  return actionIdsForCount(selectionCount, [TableSelectionActionId.OpenEditor, TableSelectionActionId.Reveal, TableSelectionActionId.CopyPath, TableSelectionActionId.Delete], [TableSelectionActionId.Delete]);
+  return actionIdsForCount(selectionCount, [TableSelectionActionId.OpenEditor, TableSelectionActionId.Reveal, TableSelectionActionId.CopyPath, TableSelectionActionId.Locations, TableSelectionActionId.Delete], [TableSelectionActionId.Delete]);
 }
 
 export function configSelectionActionIds(selectionCount: number) {

@@ -1,23 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Dialog } from "radix-ui";
-
-import { AgentOptionLabel } from "../../components/shared/AgentOptionLabel.tsx";
-import { BadgeList } from "../../components/shared/BadgeList.tsx";
-import { DialogActionBar } from "../../components/shared/DialogActionBar.tsx";
-import { DialogApplyButton } from "../../components/shared/DialogApplyButton.tsx";
-import { DialogShell } from "../../components/shared/DialogShell.tsx";
-import {
-  MultiSelect,
-  MultiSelectContent,
-  MultiSelectEmpty,
-  MultiSelectItem,
-  MultiSelectList,
-  MultiSelectTrigger,
-  MultiSelectValue,
-} from "../../components/shared/MultiSelect.tsx";
-import { Toast } from "../../components/shared/Toast.tsx";
-import { Tooltip } from "../../components/shared/Tooltip.tsx";
-import { agentIdentityKey, formatUserPath, isVisibleAgent } from "../../lib/index.ts";
+import { ManageLocationsDialog } from "../../components/shared/ManageLocationsDialog.tsx";
+import { agentIdentityKey, isVisibleAgent } from "../../lib/index.ts";
 import type { NormalizedSkill, RawSkillRecord } from "../../lib/index.ts";
 import { distributeSkills, removeSkillLocations, SkillDistributionMode, SkillScope } from "../../lib/runtime-gateway.ts";
 import { mergeSkillRows } from "../../controllers/skill-controller.ts";
@@ -211,81 +194,34 @@ export function SkillLocationDialog({
   };
 
   return (
-    <>
-    <DialogShell
+    <ManageLocationsDialog
       open={open}
+      names={selectedSkillNames}
+      namesLabel="Selected skills"
+      options={visibleTargets.map((option) => ({
+        id: option.id,
+        agent: option.id,
+        label: option.displayName,
+        path: option.globalPath,
+      }))}
+      selection={selectedLocationIds}
+      onSelectionChange={(nextValues) => {
+        const next = new Set(nextValues);
+        const previous = new Set(selectedLocationIds);
+        setTargetOverrides((current) => {
+          const updated = { ...current };
+          for (const option of visibleTargets) {
+            if (previous.has(option.id) !== next.has(option.id)) updated[option.id] = next.has(option.id);
+          }
+          return updated;
+        });
+      }}
+      busy={busy === SkillLocationBusyAction.Apply}
+      applyDisabledReason={applyDisabledReason}
+      notice={missingSource ? <small className="skillLocationHint">One selected skill has no source to link.</small> : null}
+      error={error}
       onOpenChange={onOpenChange}
-      className="confirmDialogPanel skillLocationDialog"
-      descriptionId="skill-location-dialog-description"
-    >
-      <Dialog.Title className="confirmDialogTitle">Manage locations</Dialog.Title>
-      <Dialog.Description id="skill-location-dialog-description" className="dialogVisuallyHidden">
-        Choose the locations for the selected skills.
-      </Dialog.Description>
-      <div className="skillLocationBody">
-        <BadgeList items={selectedSkillNames} ariaLabel="Selected skills" active={open} className="skillLocationSkillList" />
-        <div className="skillLocationField">
-          <span>Locations</span>
-          <MultiSelect
-            value={selectedLocationIds}
-            disabled={busy === SkillLocationBusyAction.Apply}
-            onValueChange={(nextValues) => {
-              const next = new Set(nextValues);
-              const previous = new Set(selectedLocationIds);
-              setTargetOverrides((current) => {
-                const updated = { ...current };
-                for (const option of visibleTargets) {
-                  if (previous.has(option.id) !== next.has(option.id)) updated[option.id] = next.has(option.id);
-                }
-                return updated;
-              });
-            }}
-          >
-            <MultiSelectTrigger className="skillLocationTrigger">
-              <MultiSelectValue placeholder="" hidePlaceholderWhenOpen={false}>
-                {(value, label) => <AgentOptionLabel agent={value} label={label} />}
-              </MultiSelectValue>
-            </MultiSelectTrigger>
-            <MultiSelectContent>
-              <MultiSelectList ariaLabel="Locations" className="selectViewport">
-                {visibleTargets.map((option) => (
-                  <MultiSelectItem
-                    key={option.id}
-                    value={option.id}
-                    textValue={option.displayName}
-                    keywords={option.globalPath ? [option.globalPath] : []}
-                    disabled={busy === SkillLocationBusyAction.Apply}
-                    className="menuItem skillLocationMenuItem"
-                  >
-                    <span className="skillLocationTargetDetails">
-                      <AgentOptionLabel agent={option.id} label={option.displayName} />
-                      {option.globalPath ? <span className="skillLocationTargetPath">({formatUserPath(option.globalPath)})</span> : null}
-                    </span>
-                  </MultiSelectItem>
-                ))}
-                <MultiSelectEmpty>No locations found.</MultiSelectEmpty>
-              </MultiSelectList>
-            </MultiSelectContent>
-          </MultiSelect>
-          {missingSource ? <small className="skillLocationHint">One selected skill has no source to link.</small> : null}
-        </div>
-        {error ? <Toast message={error} tone="error" /> : null}
-      </div>
-      <DialogActionBar onCancel={() => onOpenChange(false)}>
-        <Tooltip content={applyDisabledReason}>
-          <span className="skillLocationApplyTooltipTarget">
-            <DialogApplyButton
-              label="Apply"
-              busyLabel="Applying location changes"
-              ariaLabel={applyDisabledReason || "Apply location changes"}
-              busy={busy === SkillLocationBusyAction.Apply}
-              disabled={!canApply}
-              onClick={() => { void apply(); }}
-            />
-          </span>
-        </Tooltip>
-      </DialogActionBar>
-    </DialogShell>
-    </>
+      onApply={() => { void apply(); }}
+    />
   );
 }

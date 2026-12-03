@@ -131,7 +131,7 @@ rejectText(rulesView, "Array.isArray(result)", "Rules view must consume the obje
 requireText(repositories, "pub fn read_cached_projection", "read projection snapshot boundary");
 requireText(daemon, "fn schedule_projection_refresh", "projection refresh coordinator");
 requireText(daemon, "PROJECTION_CHANGED_EVENT", "projection refresh completion event");
-for (const command of ["agents_list", "skills_list", "rules_list", "hooks_list", "mcp_list"]) {
+for (const command of ["agents_list", "skills_list", "rules_list", "rules_list_grouped", "hooks_list", "mcp_list"]) {
   const start = generatedContracts.indexOf(`"${command}" => Some(CommandMetadata {`);
   const end = generatedContracts.indexOf(" }),", start);
   if (start < 0 || end < 0) throw new Error(`read projection command metadata: missing ${command}`);

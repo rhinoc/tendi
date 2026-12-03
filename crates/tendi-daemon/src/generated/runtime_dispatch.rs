@@ -140,6 +140,18 @@ pub trait RuntimeHandler {
         &self,
         request: runtime_schema::RulesListRequest,
     ) -> Result<runtime_schema::RulesListResponse, DaemonError>;
+    fn rules_list_grouped(
+        &self,
+        request: runtime_schema::RulesListGroupedRequest,
+    ) -> Result<runtime_schema::RulesListGroupedResponse, DaemonError>;
+    fn rule_locations_get(
+        &self,
+        request: runtime_schema::RuleLocationsGetRequest,
+    ) -> Result<runtime_schema::RuleLocationsGetResponse, DaemonError>;
+    fn rule_locations_update(
+        &self,
+        request: runtime_schema::RuleLocationsUpdateRequest,
+    ) -> Result<runtime_schema::RuleLocationsUpdateResponse, DaemonError>;
     fn rule_file_read(
         &self,
         request: runtime_schema::RuleFileReadRequest,
@@ -1032,6 +1044,63 @@ impl RuntimeHandler for Daemon {
             let _ = request;
             Daemon::rules_list(self)
         }?;
+        let result = serde_json::to_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response encode failed: {error}"),
+            )
+        })?;
+        serde_json::from_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response decode failed: {error}"),
+            )
+        })
+    }
+    fn rules_list_grouped(
+        &self,
+        request: runtime_schema::RulesListGroupedRequest,
+    ) -> Result<runtime_schema::RulesListGroupedResponse, DaemonError> {
+        let result = {
+            let _ = request;
+            Daemon::rules_list_grouped(self)
+        }?;
+        let result = serde_json::to_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response encode failed: {error}"),
+            )
+        })?;
+        serde_json::from_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response decode failed: {error}"),
+            )
+        })
+    }
+    fn rule_locations_get(
+        &self,
+        request: runtime_schema::RuleLocationsGetRequest,
+    ) -> Result<runtime_schema::RuleLocationsGetResponse, DaemonError> {
+        let result = { Daemon::rule_locations_get(self, request) }?;
+        let result = serde_json::to_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response encode failed: {error}"),
+            )
+        })?;
+        serde_json::from_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response decode failed: {error}"),
+            )
+        })
+    }
+    fn rule_locations_update(
+        &self,
+        request: runtime_schema::RuleLocationsUpdateRequest,
+    ) -> Result<runtime_schema::RuleLocationsUpdateResponse, DaemonError> {
+        let result = { Daemon::rule_locations_update(self, request) }?;
         let result = serde_json::to_value(result).map_err(|error| {
             DaemonError::new(
                 "CONTRACT_VIOLATION",
@@ -2584,6 +2653,54 @@ macro_rules! runtime_dispatch {
                         )
                     })?;
                 let result = RuntimeHandler::rules_list($daemon, request)?;
+                serde_json::to_value(result).map_err(|error| {
+                    DaemonError::new(
+                        "CONTRACT_VIOLATION",
+                        format!("generated response encode failed: {error}"),
+                    )
+                })
+            }
+            "rules_list_grouped" => {
+                let request: runtime_schema::RulesListGroupedRequest =
+                    serde_json::from_value($args.clone()).map_err(|error| {
+                        DaemonError::new(
+                            "INVALID_PARAMS",
+                            format!("generated request decode failed: {error}"),
+                        )
+                    })?;
+                let result = RuntimeHandler::rules_list_grouped($daemon, request)?;
+                serde_json::to_value(result).map_err(|error| {
+                    DaemonError::new(
+                        "CONTRACT_VIOLATION",
+                        format!("generated response encode failed: {error}"),
+                    )
+                })
+            }
+            "rule_locations_get" => {
+                let request: runtime_schema::RuleLocationsGetRequest =
+                    serde_json::from_value($args.clone()).map_err(|error| {
+                        DaemonError::new(
+                            "INVALID_PARAMS",
+                            format!("generated request decode failed: {error}"),
+                        )
+                    })?;
+                let result = RuntimeHandler::rule_locations_get($daemon, request)?;
+                serde_json::to_value(result).map_err(|error| {
+                    DaemonError::new(
+                        "CONTRACT_VIOLATION",
+                        format!("generated response encode failed: {error}"),
+                    )
+                })
+            }
+            "rule_locations_update" => {
+                let request: runtime_schema::RuleLocationsUpdateRequest =
+                    serde_json::from_value($args.clone()).map_err(|error| {
+                        DaemonError::new(
+                            "INVALID_PARAMS",
+                            format!("generated request decode failed: {error}"),
+                        )
+                    })?;
+                let result = RuntimeHandler::rule_locations_update($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",

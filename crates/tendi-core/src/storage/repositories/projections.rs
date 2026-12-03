@@ -976,8 +976,9 @@ impl Store {
             &format!("SELECT COALESCE(h.revision, 0), s.payload_json
                 FROM (SELECT ?1 AS scope_key, ?2 AS domain) requested
                 LEFT JOIN projection_heads h ON h.scope_key = requested.scope_key AND h.domain = requested.domain
-                LEFT JOIN {NORMALIZED_SNAPSHOT_TABLE} s ON s.scope_key = requested.scope_key AND s.domain = requested.domain"),
-            params![scope_key.as_str(), domain],
+                LEFT JOIN {NORMALIZED_SNAPSHOT_TABLE} s ON s.scope_key = requested.scope_key AND s.domain = requested.domain
+                    AND (s.domain != 'rules' OR s.source_version = ?3)"),
+            params![scope_key.as_str(), domain, RULE_PROJECTION_VERSION],
             |row| Ok((row.get::<_, u64>(0)?, row.get::<_, Option<String>>(1)?)),
         )?;
         let snapshot = payload
@@ -1003,9 +1004,10 @@ impl Store {
             .query_row(
                 &format!(
                     "SELECT payload_json FROM {NORMALIZED_SNAPSHOT_TABLE}
-                 WHERE scope_key = ?1 AND domain = ?2"
+                 WHERE scope_key = ?1 AND domain = ?2
+                   AND (domain != 'rules' OR source_version = ?3)"
                 ),
-                params![scope_key.as_str(), domain],
+                params![scope_key.as_str(), domain, RULE_PROJECTION_VERSION],
                 |row| row.get::<_, String>(0),
             )
             .optional()?
@@ -1084,7 +1086,7 @@ impl Store {
             return Ok(ProjectionStatus::Refreshing);
         }
         if matches!(domain, "agents" | "skills" | "rules" | "hooks" | "mcp")
-            && parser_version != PROJECTION_PARSER_VERSION
+            && parser_version != projection_parser_version(domain)
         {
             return Ok(ProjectionStatus::Stale);
         }
@@ -1174,7 +1176,7 @@ impl Store {
                 state,
                 (state == "ready").then(|| unix_now() as i64),
                 error,
-                PROJECTION_PARSER_VERSION,
+                projection_parser_version(domain),
             ],
         )?;
         Ok(())
@@ -1229,7 +1231,7 @@ impl Store {
                 scope_key.as_str(),
                 domain,
                 payload_json,
-                PROJECTION_PARSER_VERSION,
+                projection_parser_version(domain),
                 revision,
                 unix_now() as i64,
             ],

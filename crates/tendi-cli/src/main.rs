@@ -8,7 +8,11 @@ use std::{
 
 use anyhow::{Context, Result};
 use clap::{ArgAction, Parser, Subcommand, ValueEnum};
-use tendi_core::generated::runtime_contract::{AgentKind as RuntimeAgentKind, JsonRpcRequest};
+use tendi_core::{
+    ScanReport,
+    generated::runtime_contract::{AgentKind as RuntimeAgentKind, JsonRpcRequest},
+    rules::{LegacyRuleRecord, LegacyRuleScan},
+};
 
 #[path = "generated/runtime_client.rs"]
 mod runtime_client;
@@ -742,7 +746,7 @@ fn run_command(command: Command) -> Result<()> {
                 tendi_core::generated::runtime_contract::EmptyRequest {},
                 decode_scan_response
             )? {
-                let report = serde_json::from_value::<tendi_core::ScanReport>(value)?;
+                let report = serde_json::from_value::<ScanReport<LegacyRuleScan>>(value)?;
                 if json {
                     println!("{}", serde_json::to_string_pretty(&report)?);
                 } else {
@@ -751,7 +755,7 @@ fn run_command(command: Command) -> Result<()> {
                 return Ok(());
             }
             let store = tendi_core::storage::Store::open_default()?;
-            let report = tendi_core::scan_and_persist_with_store(&cwd, &store)?;
+            let report = tendi_core::scan_and_persist_with_store(&cwd, &store)?.into_legacy();
             if json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else {
@@ -2066,7 +2070,7 @@ fn run_command(command: Command) -> Result<()> {
                     decode_rules_list_response
                 )? {
                     if daemon_list_has_rows(&value) {
-                        let report = tendi_core::RuleScan {
+                        let report = LegacyRuleScan {
                             rules: serde_json::from_value(value)?,
                             warnings: Vec::new(),
                         };
@@ -2094,7 +2098,8 @@ fn run_command(command: Command) -> Result<()> {
                             },
                         )
                     },
-                )?;
+                )?
+                .into_legacy();
                 if json {
                     println!("{}", serde_json::to_string_pretty(&report.rules)?);
                 } else {
@@ -2485,7 +2490,7 @@ fn print_transcript(items: &[tendi_core::TranscriptItem]) -> Result<()> {
     Ok(())
 }
 
-fn print_rules(rules: &[tendi_core::RuleRecord]) -> Result<()> {
+fn print_rules(rules: &[LegacyRuleRecord]) -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     writeln!(
         stdout,
@@ -2559,7 +2564,7 @@ fn agent_label(agent: tendi_core::AgentKind) -> &'static str {
     agent.label()
 }
 
-fn print_summary(report: &tendi_core::ScanReport) -> Result<()> {
+fn print_summary(report: &ScanReport<LegacyRuleScan>) -> Result<()> {
     let mut stdout = std::io::stdout().lock();
     writeln!(stdout, "agents: {}", report.agents.agents.len())?;
     writeln!(stdout, "skills: {}", report.skills.skills.len())?;

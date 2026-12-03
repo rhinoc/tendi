@@ -350,7 +350,11 @@ try {
           payload: report.sessions?.sessions || [],
         };
         if (command === "sessions_list") return sessionList(args);
-        if (command === "rules_list") return report.rules?.rules || [];
+        if (command === "rules_list_grouped") return (report.rules?.rules || []).map(({ agents, kind, scope, path, sha256 }) => ({
+          resolved_path: path,
+          sources: agents.map((agent) => ({ agent, kind, scope, path })),
+          sha256,
+        }));
         if (command === "hooks_list") return report.hooks?.hooks || [];
         if (command === "mcp_list") return report.mcp?.servers || [];
         if (command === "agents_list") return report.agents?.agents || [];

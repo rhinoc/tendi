@@ -109,14 +109,19 @@ function buildReport() {
     message_count: 10 + i,
     turn_count: 3 + i,
   }));
-  const rules = Array.from({ length: 80 }, (_, i) => ({
-    path: `/Users/dev/.cursor/rules/rule-${i + 1}.mdc`,
-    agents: [["cursor", "codex", "claude"][i % 3]],
-    kind: ["Always", "Auto", "Manual"][i % 3],
-    scope: ["Project", "Global"][i % 2],
-    order: i + 1,
-    sha256: `rule-sha-${i + 1}`,
-  }));
+  const rules = Array.from({ length: 80 }, (_, i) => {
+    const path = `/Users/dev/.cursor/rules/rule-${i + 1}.mdc`;
+    return {
+      resolved_path: path,
+      sources: [{
+        agent: ["cursor", "codex", "claude"][i % 3],
+        kind: ["Always", "Auto", "Manual"][i % 3],
+        scope: ["project", "global"][i % 2],
+        path,
+      }],
+      sha256: `rule-sha-${i + 1}`,
+    };
+  });
   const hooks = Array.from({ length: 12 }, (_, i) => ({
     id: `hook-${i + 1}`,
     event: `event-${i + 1}`,
@@ -2663,7 +2668,7 @@ try {
           search_snippet: "Matched ⟦session⟧ text",
         }));
       }
-      if (command === "rules_list") return report.rules.rules;
+      if (command === "rules_list_grouped") return report.rules.rules;
       if (command === "hooks_list") return report.hooks.hooks;
       if (command === "mcp_list") return report.mcp.servers;
       if (command === "agents_list") return report.agents.agents;

@@ -59,8 +59,8 @@ const view: CatalogView = {
   prompts: [],
   sessions: [],
   rules: [
-    { agents: ["codex"], kind: "always", scope: "global", order: 0, path: "/global.md", sha256: "global" },
-    { agents: ["codex"], kind: "always", scope: "project", order: 1, path: "/repo/project.md", sha256: "project" },
+    { resolved_path: "/global.md", sources: [{ agent: "codex", kind: "always", scope: "global", path: "/global.md" }], sha256: "global" },
+    { resolved_path: "/repo/project.md", sources: [{ agent: "codex", kind: "always", scope: "project", path: "/repo/project.md" }], sha256: "project" },
   ],
   hooks: [
     { id: "global-hook", agent: "codex", event: "global", enabled: true, needs_review: false, path: "/global/hooks.json", trust_hash: "global" },
@@ -80,7 +80,7 @@ test("all scope keeps the catalog view unchanged", () => {
 test("global scope keeps only global catalog content", () => {
   const filtered = selectProjectScopeView(view, ProjectScopeFilter.Global, projects);
   assert.deepEqual(filtered.skills.map((item) => item.id), ["global-skill"]);
-  assert.deepEqual(filtered.rules.map((item) => item.path), ["/global.md"]);
+  assert.deepEqual(filtered.rules.map((item) => item.resolved_path), ["/global.md"]);
   assert.deepEqual(filtered.hooks.map((item) => item.path), ["/global/hooks.json"]);
   assert.deepEqual(filtered.mcp.map((item) => item.name), ["global"]);
 });
@@ -88,8 +88,24 @@ test("global scope keeps only global catalog content", () => {
 test("project scope keeps only project catalog content", () => {
   const filtered = selectProjectScopeView(view, ProjectScopeFilter.Project, projects);
   assert.deepEqual(filtered.skills.map((item) => item.id), ["project-skill"]);
-  assert.deepEqual(filtered.rules.map((item) => item.path), ["/repo/project.md"]);
+  assert.deepEqual(filtered.rules.map((item) => item.resolved_path), ["/repo/project.md"]);
   assert.deepEqual(filtered.hooks.map((item) => item.path), ["/repo/hooks.json"]);
   assert.deepEqual(filtered.mcp.map((item) => item.name), ["project"]);
 });
+
+test("matches agent and scope on the same entry of a linked rule", () => {
+  const linkedRule = {
+    ...view.rules[0],
+    sources: [
+      ...view.rules[0].sources,
+      { agent: "antigravity", kind: "always", scope: "project", path: "/repo/linked.md" },
+    ],
+  };
+  const linkedView = { ...view, rules: [linkedRule] };
+  const codex = selectProjectScopeView(linkedView, ProjectScopeFilter.Project, projects, "codex");
+  const gemini = selectProjectScopeView(linkedView, ProjectScopeFilter.Project, projects, "antigravity");
+  assert.deepEqual(codex.rules, []);
+  assert.deepEqual(gemini.rules, [linkedRule]);
+});
+
 }

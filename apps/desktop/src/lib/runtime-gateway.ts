@@ -331,7 +331,7 @@ type ListableDomain = Exclude<DomainKey, RuntimeDomainKey.Sessions>;
 const domainCommands: Record<ListableDomain, TauriCommand> = {
   skills: TauriCommand.SkillsList,
   prompts: TauriCommand.PromptsList,
-  rules: TauriCommand.RulesList,
+  rules: TauriCommand.RulesListGrouped,
   hooks: TauriCommand.HooksList,
   mcp: TauriCommand.McpList,
 };
@@ -1132,6 +1132,18 @@ export async function resumeSessionInTerminal(session: SessionResumeRequest): Pr
     terminal: response.terminal,
     commandLine: response.commandLine,
   };
+}
+
+export async function getRuleLocations(path: string): Promise<ResponseFor<"rule_locations_get">> {
+  return invokeCommand(TauriCommand.RuleLocationsGet, { resolved_path: path });
+}
+
+export async function updateRuleLocations(args: {
+  resolved_path: string;
+  add_paths: string[];
+  remove_paths: string[];
+}): Promise<ResponseFor<"rule_locations_update">> {
+  return invokeCommand(TauriCommand.RuleLocationsUpdate, args);
 }
 
 export async function deleteRules(paths: readonly string[]): Promise<ResponseFor<"rule_file_delete_many">> {

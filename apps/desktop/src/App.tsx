@@ -528,6 +528,7 @@ export function App() {
       selectCatalogView(data, agentFilter, catalogs.indexes.sources),
       projectScopeFilter,
       projects,
+      agentFilter,
     ),
     [agentFilter, catalogs.indexes.sources, data, projectScopeFilter, projects],
   );
@@ -584,11 +585,8 @@ export function App() {
       case AppPage.Rules:
         return filteredData.rules.slice(0, ASSISTANT_PAGE_ROW_LIMIT).map((rule) => ({
           title: ruleTitle(rule),
-          agents: rule.agents,
-          kind: rule.kind,
-          scope: rule.scope,
-          order: rule.order,
-          path: rule.path,
+          path: rule.resolved_path,
+          sources: rule.sources,
         }));
       case AppPage.Hooks:
         return filteredData.hooks.slice(0, ASSISTANT_PAGE_ROW_LIMIT).map((hook) => ({
@@ -1030,6 +1028,10 @@ export function App() {
       release();
     }
   }, [beginCatalogMutation]);
+
+  const applyRuleLocations = useCallback((previousPath: string, rule: import("./lib/rules.ts").RuleRecord) => {
+    commitRuleCommandResult(desktopStore, { previousPath, updated: rule });
+  }, []);
 
   const patchRuleSha256 = useCallback((path: string, sha256: string) => {
     desktopStore.actions.patchRuleSha256(path, sha256);
@@ -1841,12 +1843,12 @@ export function App() {
       onSelect: () => openOverviewSession(session),
     }));
     filteredData.rules.forEach((rule) => add({
-      id: `rule:${rule.path}`,
+      id: `rule:${rule.resolved_path}`,
       page: AppPage.Rules,
       label: ruleTitle(rule) || "Untitled rule",
-      detail: formatUserPath(rule.path),
+      detail: formatUserPath(rule.resolved_path),
       keywords: [ruleSearchText(rule)],
-      onSelect: () => locatePaletteRow(AppPage.Rules, rule.path),
+      onSelect: () => locatePaletteRow(AppPage.Rules, rule.resolved_path),
     }));
     hookItemsFromRows(filteredData.hooks).forEach((item) => add({
       id: `hook:${item.key}`,
@@ -2100,7 +2102,7 @@ export function App() {
               onLocatePromptComplete={clearPaletteLocate}
             />
           ) : contentView === AppPage.Rules ? (
-              <MemoRulesView rows={filteredData.rules} skills={data.skills} projects={projects} loadingRows={loadingDomains.has(RuntimeDomainKey.Rules)} loadError={domainErrors.rules ?? ""} hasRows={data.rules.length > 0} onRetry={retryRulesForView} onOpenSkill={openSkillById} onDeleteRules={deleteRules} onRuleSaved={patchRuleSha256} onBeginMutation={() => beginCatalogMutation(RuntimeDomainKey.Rules)} locateRuleId={paletteLocateRequest?.view === AppPage.Rules ? paletteLocateRequest.rowId : undefined} onLocateRuleComplete={clearPaletteLocate} />
+              <MemoRulesView rows={filteredData.rules} skills={data.skills} projects={projects} loadingRows={loadingDomains.has(RuntimeDomainKey.Rules)} loadError={domainErrors.rules ?? ""} hasRows={data.rules.length > 0} onRetry={retryRulesForView} onOpenSkill={openSkillById} onDeleteRules={deleteRules} onRuleSaved={patchRuleSha256} onRuleLocationsApplied={applyRuleLocations} onBeginMutation={() => beginCatalogMutation(RuntimeDomainKey.Rules)} locateRuleId={paletteLocateRequest?.view === AppPage.Rules ? paletteLocateRequest.rowId : undefined} onLocateRuleComplete={clearPaletteLocate} />
             ) : contentView === AppPage.Hooks ? (
               <MemoHooksView rows={filteredData.hooks} projects={projects} loadingRows={loadingDomains.has(RuntimeDomainKey.Hooks)} loadError={domainErrors.hooks ?? ""} hasRows={data.hooks.length > 0} onRetry={retryHooksForView} onDeleteHook={deleteHook} onDeleteHooks={deleteHooks} onSetHookEnabled={setHookEnabled} onSetHooksEnabled={setHooksEnabled} onReviewHook={reviewHook} locateHookId={paletteLocateRequest?.view === AppPage.Hooks ? paletteLocateRequest.rowId : undefined} onLocateHookComplete={clearPaletteLocate} />
             ) : contentView === AppPage.Mcp ? (

@@ -1643,9 +1643,10 @@ impl Daemon {
             hooks: self.hooks_projection()?,
             mcp: self.mcp_projection()?,
         };
-        let mut response: runtime_schema::ScanResponse =
-            serde_json::from_value(serde_json::to_value(report).map_err(internal_error)?)
-                .map_err(internal_error)?;
+        let mut response: runtime_schema::ScanResponse = serde_json::from_value(
+            serde_json::to_value(report.into_legacy()).map_err(internal_error)?,
+        )
+        .map_err(internal_error)?;
         response
             .sessions
             .sessions
@@ -2458,19 +2459,96 @@ impl Daemon {
     }
 
     fn rules_list(&self) -> Result<runtime_schema::RuleRecordList, DaemonError> {
+        let rules = tendi_core::rules::legacy_rule_records(&self.cached_rules()?);
+        serde_json::from_value(serde_json::to_value(rules).map_err(internal_error)?)
+            .map_err(internal_error)
+    }
+
+    fn rules_list_grouped(&self) -> Result<runtime_schema::GroupedRuleRecordList, DaemonError> {
+        serde_json::from_value(serde_json::to_value(self.cached_rules()?).map_err(internal_error)?)
+            .map_err(internal_error)
+    }
+
+    fn cached_rules(&self) -> Result<Vec<tendi_core::RuleRecord>, DaemonError> {
         let report = self.read_cached_projection::<tendi_core::rules::RuleScan>("rules")?;
         let rules = report.map(|report| report.rules).unwrap_or_default();
         self.configure_rule_watcher(&rules);
-        serde_json::from_value(serde_json::to_value(rules).map_err(internal_error)?)
+        Ok(rules)
+    }
+
+    fn rule_locations_get(
+        &self,
+        request: runtime_schema::RuleLocationsGetRequest,
+    ) -> Result<runtime_schema::RuleLocationsGetResponse, DaemonError> {
+        required_request_text(&request.resolved_path, "resolved_path")?;
+        let scan = self.rules_projection()?;
+        let rule = rule_by_resolved_path(&scan, Path::new(&request.resolved_path))?;
+        let locations = tendi_core::rule_locations::global_rule_locations(&self.state.cwd, rule)
+            .map_err(core_error)?;
+        serde_json::from_value(serde_json::to_value(locations).map_err(internal_error)?)
+            .map_err(internal_error)
+    }
+
+    fn rule_locations_update(
+        &self,
+        request: runtime_schema::RuleLocationsUpdateRequest,
+    ) -> Result<runtime_schema::RuleLocationsUpdateResponse, DaemonError> {
+        required_request_text(&request.resolved_path, "resolved_path")?;
+        request_text_items(&request.add_paths, "add_paths")?;
+        request_text_items(&request.remove_paths, "remove_paths")?;
+        if request.add_paths.is_empty() && request.remove_paths.is_empty() {
+            return Err(invalid_argument("no rule location changes"));
+        }
+        let original_path = PathBuf::from(request.resolved_path);
+        let add_paths: Vec<_> = request.add_paths.into_iter().map(PathBuf::from).collect();
+        let remove_paths: Vec<_> = request
+            .remove_paths
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        let scan = self.rules_projection()?;
+        let rule = rule_by_resolved_path(&scan, &original_path)?;
+        let next_path = tendi_core::rule_locations::update_global_rule_locations(
+            &self.state.cwd,
+            rule,
+            &add_paths,
+            &remove_paths,
+        )
+        .map_err(core_error)?;
+
+        let resources: Vec<_> = add_paths
+            .into_iter()
+            .chain(remove_paths)
+            .chain([original_path, next_path.clone()])
+            .collect();
+        let store = self.open_store().map_err(core_error)?;
+        store
+            .invalidate_projection_resources("rules", &self.state.cwd, &resources, true)
+            .map_err(core_error)?;
+        let updated = self.rules_projection()?;
+        self.configure_rule_watcher(&updated.rules);
+        self.emit_event(
+            PROJECTION_CHANGED_EVENT,
+            runtime_event(
+                PROJECTION_CHANGED_EVENT,
+                json!({ "domain": "rules", "error": Value::Null }),
+            ),
+        );
+        let rule = rule_by_resolved_path(&updated, &next_path)?;
+        serde_json::from_value(serde_json::to_value(rule).map_err(internal_error)?)
             .map_err(internal_error)
     }
 
     fn configure_rule_watcher(&self, rules: &[tendi_core::rules::RuleRecord]) {
         let files = rules
             .iter()
-            .filter_map(|rule| {
-                let parent = rule.path.parent()?;
-                let name = rule.path.file_name()?;
+            .flat_map(|rule| {
+                std::iter::once(&rule.resolved_path)
+                    .chain(rule.sources.iter().map(|source| &source.path))
+            })
+            .filter_map(|path| {
+                let parent = path.parent()?;
+                let name = path.file_name()?;
                 Some(
                     parent
                         .canonicalize()
@@ -2607,7 +2685,7 @@ impl Daemon {
         let before = self.rules_projection()?;
         let _resources = tendi_core::coordination::acquire_file_resources(&[path.to_path_buf()])
             .map_err(core_error)?;
-        if !before.rules.iter().any(|rule| rule.path == path) {
+        if !before.rules.iter().any(|rule| rule.matches_path(path)) {
             return Err(core_error(format!(
                 "refusing to edit unknown rule {}",
                 path.display()
@@ -2618,7 +2696,11 @@ impl Daemon {
         self.merge_projection(
             "rules",
             |mut current: tendi_core::rules::RuleScan| {
-                if let Some(rule) = current.rules.iter_mut().find(|rule| rule.path == path) {
+                if let Some(rule) = current
+                    .rules
+                    .iter_mut()
+                    .find(|rule| rule.matches_path(path))
+                {
                     rule.sha256 = result.sha256.clone();
                 }
                 Ok(current)
@@ -2643,7 +2725,7 @@ impl Daemon {
         let _resources =
             tendi_core::coordination::acquire_file_resources(&paths).map_err(core_error)?;
         for path in &paths {
-            if !before.rules.iter().any(|rule| rule.path == *path) {
+            if !before.rules.iter().any(|rule| rule.has_source(path)) {
                 return Err(core_error(format!(
                     "refusing to delete unknown rule {}",
                     path.display()
@@ -2654,7 +2736,10 @@ impl Daemon {
         self.merge_projection(
             "rules",
             |mut current: tendi_core::rules::RuleScan| {
-                current.rules.retain(|rule| !paths.contains(&rule.path));
+                current.rules.retain_mut(|rule| {
+                    rule.sources.retain(|source| !paths.contains(&source.path));
+                    !rule.sources.is_empty() && !paths.contains(&rule.resolved_path)
+                });
                 Ok(current)
             },
             tendi_core::storage::Store::save_rules_for_workspace_if_revision,
@@ -8067,6 +8152,16 @@ fn hook_mutation_delta_value(
 
 fn parse_agent(value: &str) -> Result<tendi_core::AgentKind, DaemonError> {
     tendi_core::parse_agent(value).map_err(core_error)
+}
+
+fn rule_by_resolved_path<'a>(
+    scan: &'a tendi_core::rules::RuleScan,
+    path: &Path,
+) -> Result<&'a tendi_core::rules::RuleRecord, DaemonError> {
+    scan.rules
+        .iter()
+        .find(|rule| rule.resolved_path == path)
+        .ok_or_else(|| conflict_error(format!("rule {} is no longer available", path.display())))
 }
 
 fn required_request_text(value: &str, name: &str) -> Result<(), DaemonError> {

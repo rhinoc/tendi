@@ -74,17 +74,20 @@ fn scans_global_and_project_cursor_rules_with_their_own_scopes() {
     };
     let mut rules = Vec::new();
     let mut warnings = Vec::new();
-    let mut order = 0;
-    CursorProvider.scan_rules(&context, &mut rules, &mut warnings, &mut order);
+    CursorProvider.scan_rules(&context, &mut rules, &mut warnings);
 
     assert!(warnings.is_empty(), "warnings: {warnings:#?}");
     assert_eq!(
         rules
             .iter()
             .map(|rule| (
-                rule.path.strip_prefix(&root).unwrap().to_path_buf(),
-                rule.scope.as_str(),
-                rule.agents.clone(),
+                rule.sources[0]
+                    .path
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_path_buf(),
+                rule.sources[0].scope.as_str(),
+                vec![rule.sources[0].agent],
             ))
             .collect::<Vec<_>>(),
         vec![

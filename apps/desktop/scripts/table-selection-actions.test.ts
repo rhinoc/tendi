@@ -22,7 +22,7 @@ test("single-row tabs include their row actions in the shared surface", () => {
   assert.deepEqual(hookSelectionActionIds(1), ["open-editor", "reveal", "copy-path", "enable", "disable", "delete"]);
   assert.deepEqual(mcpSelectionActionIds(1), ["enable", "disable", "open-editor", "reveal", "copy-path"]);
   assert.deepEqual(promptSelectionActionIds(1), ["copy", "edit", "delete"]);
-  assert.deepEqual(ruleSelectionActionIds(1), ["open-editor", "reveal", "copy-path", "delete"]);
+  assert.deepEqual(ruleSelectionActionIds(1), ["open-editor", "reveal", "copy-path", "locations", "delete"]);
   assert.deepEqual(configSelectionActionIds(1), ["open-editor", "reveal", "copy-path", "delete"]);
 });
 

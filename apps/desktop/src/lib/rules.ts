@@ -1,79 +1,69 @@
 import { basename } from "./strings.ts";
-import { friendlyAgent } from "./agents.ts";
-import { SortDirection } from "./sort.ts";
+import { scopeNameForValue } from "./projects.ts";
 
-export type RuleRecord = {
-  agents: string[];
+export type RuleSource = {
+  agent: string;
   kind: string;
   scope: string;
-  order: number;
   path: string;
+};
+
+export type RuleRecord = {
+  resolved_path: string;
+  sources: RuleSource[];
   sha256: string;
 };
 
-export enum RuleScope {
-  Global = "global",
-  Project = "project",
+export function ruleHasGlobalSource(rule: RuleRecord): boolean {
+  return rule.sources.some((source) => source.scope === "global");
 }
 
-export type RuleRow = { rule: RuleRecord };
-
-export type SortState = { key: string; direction: SortDirection };
-
-export function ruleAgents(rule: RuleRecord): string[] {
-  return rule.agents;
+export function ruleAgents(rule: RuleRecord, path?: string): string[] {
+  const sources = path ? rule.sources.filter((source) => source.path === path) : rule.sources;
+  return [...new Set(sources.map((source) => source.agent))].sort();
 }
 
-export function ruleTitle(rule: { path?: string | null } | null | undefined): string {
-  return basename(rule?.path ?? "");
+export function ruleKinds(rule: RuleRecord): string {
+  return [...new Set(rule.sources.map((source) => source.kind))].join(", ");
 }
 
-export function ruleKey(rule: Pick<RuleRecord, "path">): string {
-  return rule.path;
+export function ruleScopes(rule: RuleRecord): string {
+  return [...new Set(rule.sources.map((source) => scopeNameForValue(source.scope)))].join(", ");
 }
 
-function requiredString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const normalized = value.trim();
-  return normalized ? normalized : undefined;
+export function ruleTitle(rule: RuleRecord | null | undefined): string {
+  const source = rule?.sources.find((entry) => entry.path === rule.resolved_path) ?? rule?.sources[0];
+  return basename(source?.path ?? "");
+}
+
+export function ruleKey(rule: RuleRecord): string {
+  return rule.resolved_path;
+}
+
+export function ruleSourcePaths(rule: RuleRecord): string[] {
+  return [...new Set(rule.sources.map((source) => source.path))];
+}
+
+function nonemptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isRuleSource(value: unknown): value is RuleSource {
+  if (!value || typeof value !== "object") return false;
+  const source = value as Partial<RuleSource>;
+  return nonemptyString(source.agent) && nonemptyString(source.kind)
+    && nonemptyString(source.scope) && nonemptyString(source.path);
 }
 
 export function normalizeRule(rule: Record<string, unknown>): RuleRecord | undefined {
-  const path = requiredString(rule.path);
-  const kind = requiredString(rule.kind);
-  const scope = requiredString(rule.scope);
-  const sha256 = requiredString(rule.sha256);
-  const order = typeof rule.order === "number" && Number.isInteger(rule.order) && rule.order >= 0
-    ? rule.order
-    : undefined;
-  if (!path || !kind || !scope || !sha256 || order === undefined || !Array.isArray(rule.agents) || rule.agents.length === 0) return undefined;
-  const agents = rule.agents.filter((agent): agent is string => typeof agent === "string" && agent.trim().length > 0);
-  if (agents.length !== rule.agents.length) return undefined;
-  return { agents, kind, scope, order, path, sha256 };
+  const { resolved_path, sha256, sources } = rule;
+  if (!nonemptyString(resolved_path) || !nonemptyString(sha256)
+    || !Array.isArray(sources) || !sources.length || !sources.every(isRuleSource)) return undefined;
+  return { resolved_path, sha256, sources };
 }
 
 export function ruleSearchText(rule: RuleRecord): string {
-  return [...rule.agents, rule.kind, rule.scope, rule.order, rule.path, ruleTitle(rule)]
-    .map((value) => `${value}`.toLowerCase())
-    .join(" ");
-}
-
-export function ruleSortValue(item: RuleRow, key: string): string | number {
-  const rule = item.rule;
-  if (key === "source") return ruleTitle(rule).toLowerCase();
-  if (key === "agents") return ruleAgents(rule).map((agent) => friendlyAgent(agent)).join(",").toLowerCase();
-  if (key === "kind") return rule.kind.toLowerCase();
-  if (key === "scope") return rule.scope.toLowerCase();
-  if (key === "order") return rule.order;
-  return "";
-}
-
-export function compareRules(a: RuleRow, b: RuleRow, sort: SortState): number {
-  const left = ruleSortValue(a, sort.key);
-  const right = ruleSortValue(b, sort.key);
-  const direction = sort.direction === SortDirection.Asc ? 1 : -1;
-  if (typeof left === "number" || typeof right === "number") {
-    return ((Number(left) || 0) - (Number(right) || 0)) * direction;
-  }
-  return `${left}`.localeCompare(`${right}`) * direction;
+  return [rule.resolved_path, ...rule.sources.flatMap(({ agent, kind, scope, path }) => [agent, kind, scope, path])]
+    .join(" ")
+    .toLowerCase();
 }

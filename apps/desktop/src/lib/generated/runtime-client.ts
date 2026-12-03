@@ -64,6 +64,9 @@ export class RuntimeClient {
   async configProfileCreate(request: RequestFor<"config_profile_create">): Promise<ResponseFor<"config_profile_create">> { return this.call("config_profile_create", request); }
   async configProfileSet(request: RequestFor<"config_profile_set">): Promise<ResponseFor<"config_profile_set">> { return this.call("config_profile_set", request); }
   async rulesList(request: RequestFor<"rules_list">): Promise<ResponseFor<"rules_list">> { return this.call("rules_list", request); }
+  async rulesListGrouped(request: RequestFor<"rules_list_grouped">): Promise<ResponseFor<"rules_list_grouped">> { return this.call("rules_list_grouped", request); }
+  async ruleLocationsGet(request: RequestFor<"rule_locations_get">): Promise<ResponseFor<"rule_locations_get">> { return this.call("rule_locations_get", request); }
+  async ruleLocationsUpdate(request: RequestFor<"rule_locations_update">): Promise<ResponseFor<"rule_locations_update">> { return this.call("rule_locations_update", request); }
   async ruleFileRead(request: RequestFor<"rule_file_read">): Promise<ResponseFor<"rule_file_read">> { return this.call("rule_file_read", request); }
   async ruleFileSave(request: RequestFor<"rule_file_save">): Promise<ResponseFor<"rule_file_save">> { return this.call("rule_file_save", request); }
   async ruleFileDeleteMany(request: RequestFor<"rule_file_delete_many">): Promise<ResponseFor<"rule_file_delete_many">> { return this.call("rule_file_delete_many", request); }

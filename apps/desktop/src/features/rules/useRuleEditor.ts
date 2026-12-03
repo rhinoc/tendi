@@ -29,14 +29,14 @@ export function useRuleEditor({ rule, resourceKey, draft, onBeginMutation, onRul
 
   const hasLoadedRule = Boolean(
     rule
-      && (loadedRulePathRef.current === rule.path
+      && (loadedRulePathRef.current === rule.resolved_path
         || isEditorDraftDirty(draft) && Boolean(draft.sha256)),
   );
   const retryLoad = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
 
   useEffect(() => {
     let cancelled = false;
-    const rulePath = rule?.path ?? "";
+    const rulePath = rule?.resolved_path ?? "";
     if (!rulePath) {
       loadedRulePathRef.current = "";
       setLoadFailed(false);
@@ -77,10 +77,10 @@ export function useRuleEditor({ rule, resourceKey, draft, onBeginMutation, onRul
 
     void loadRule();
     return () => { cancelled = true; };
-  }, [resourceKey, rule?.path, rule?.sha256, loadAttempt]);
+  }, [resourceKey, rule?.resolved_path, rule?.sha256, loadAttempt]);
 
   const save = useCallback(async () => {
-    const rulePath = rule?.path;
+    const rulePath = rule?.resolved_path;
     if (!dirty || !draft.sha256 || !rulePath) return;
     const releaseMutation = onBeginMutation();
     try {
@@ -97,7 +97,7 @@ export function useRuleEditor({ rule, resourceKey, draft, onBeginMutation, onRul
     } finally {
       releaseMutation();
     }
-  }, [draft.content, draft.sha256, dirty, onBeginMutation, onRuleSaved, resourceKey, rule?.path]);
+  }, [draft.content, draft.sha256, dirty, onBeginMutation, onRuleSaved, resourceKey, rule?.resolved_path]);
 
   return { hasLoadedRule, loading, loadFailed, retryLoad, save };
 }

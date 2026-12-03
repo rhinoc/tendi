@@ -15,6 +15,37 @@ use crate::{
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RuleRecord {
+    pub resolved_path: PathBuf,
+    pub sources: Vec<RuleSource>,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RuleSource {
+    pub agent: AgentKind,
+    pub kind: String,
+    pub scope: String,
+    pub path: PathBuf,
+}
+
+impl RuleRecord {
+    pub fn has_source(&self, path: &Path) -> bool {
+        self.sources.iter().any(|source| source.path == path)
+    }
+
+    pub fn matches_path(&self, path: &Path) -> bool {
+        self.resolved_path == path || self.has_source(path)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RuleScan {
+    pub rules: Vec<RuleRecord>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct LegacyRuleRecord {
     pub agents: Vec<AgentKind>,
     pub kind: String,
     pub scope: String,
@@ -23,10 +54,48 @@ pub struct RuleRecord {
     pub sha256: String,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct RuleScan {
-    pub rules: Vec<RuleRecord>,
+#[derive(Debug, Deserialize, Serialize)]
+pub struct LegacyRuleScan {
+    pub rules: Vec<LegacyRuleRecord>,
     pub warnings: Vec<String>,
+}
+
+impl RuleScan {
+    pub fn into_legacy(self) -> LegacyRuleScan {
+        LegacyRuleScan {
+            rules: legacy_rule_records(&self.rules),
+            warnings: self.warnings,
+        }
+    }
+}
+
+pub fn legacy_rule_records(rules: &[RuleRecord]) -> Vec<LegacyRuleRecord> {
+    let sources = rules
+        .iter()
+        .flat_map(|rule| rule.sources.iter().map(|source| (source, &rule.sha256)));
+    let mut records: Vec<LegacyRuleRecord> = Vec::new();
+    let mut indexes = BTreeMap::new();
+
+    for (order, (source, sha256)) in sources.enumerate() {
+        let index = *indexes.entry(&source.path).or_insert(records.len());
+        if let Some(record) = records.get_mut(index) {
+            record.agents.push(source.agent);
+        } else {
+            records.push(LegacyRuleRecord {
+                agents: vec![source.agent],
+                kind: source.kind.clone(),
+                scope: source.scope.clone(),
+                path: source.path.clone(),
+                order,
+                sha256: sha256.clone(),
+            });
+        }
+    }
+    for record in &mut records {
+        record.agents.sort_unstable();
+        record.agents.dedup();
+    }
+    records
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,33 +118,32 @@ pub fn scan_rules(cwd: &Path) -> Result<RuleScan> {
 pub fn scan_rules_for_project_roots(cwd: &Path, project_roots: &[PathBuf]) -> Result<RuleScan> {
     let mut rules = Vec::new();
     let mut warnings = Vec::new();
-    let mut order = 0;
 
     let ctx = crate::providers::ProviderContext::with_additional_project_dirs(cwd, project_roots);
     for provider in crate::providers::agent_providers() {
-        provider.scan_rules(&ctx, &mut rules, &mut warnings, &mut order);
+        provider.scan_rules(&ctx, &mut rules, &mut warnings);
     }
 
     Ok(RuleScan {
-        rules: merge_rules_by_path(rules),
+        rules: merge_rules_by_target(rules),
         warnings,
     })
 }
 
-pub(crate) fn merge_rules_by_path(rules: Vec<RuleRecord>) -> Vec<RuleRecord> {
+pub(crate) fn merge_rules_by_target(rules: Vec<RuleRecord>) -> Vec<RuleRecord> {
     let mut merged: Vec<RuleRecord> = Vec::new();
     let mut indexes: BTreeMap<PathBuf, usize> = BTreeMap::new();
 
-    for mut rule in rules {
-        rule.agents.sort();
-        rule.agents.dedup();
-        if let Some(index) = indexes.get(&rule.path).copied() {
-            let existing = &mut merged[index];
-            existing.agents.extend(rule.agents);
-            existing.agents.sort();
-            existing.agents.dedup();
+    for rule in rules {
+        if let Some(index) = indexes.get(&rule.resolved_path).copied() {
+            let sources = &mut merged[index].sources;
+            for source in rule.sources {
+                if !sources.contains(&source) {
+                    sources.push(source);
+                }
+            }
         } else {
-            indexes.insert(rule.path.clone(), merged.len());
+            indexes.insert(rule.resolved_path.clone(), merged.len());
             merged.push(rule);
         }
     }
@@ -132,15 +200,16 @@ pub fn save_rule_file_at_path(
     content: &str,
 ) -> Result<RuleFileWriteResult> {
     let _resources = crate::coordination::acquire_file_resources(&[path.to_path_buf()])?;
+    let resolved_path = fs::canonicalize(path)?;
     {
-        let before = fs::read_to_string(path)
+        let before = fs::read_to_string(&resolved_path)
             .with_context(|| format!("failed to read {}", path.display()))?;
         let current_sha = sha256_text(&before);
         if current_sha != expected_sha256 {
             bail!("refusing to overwrite changed file {}", path.display());
         }
     }
-    atomic_write(path, content)?;
+    atomic_write(&resolved_path, content)?;
     Ok(RuleFileWriteResult {
         path: path.to_path_buf(),
         sha256: sha256_text(content),
@@ -162,7 +231,7 @@ pub fn delete_rule_files_for_project_roots(
 ) -> Result<()> {
     let scan = scan_rules_for_project_roots(cwd, project_roots)?;
     for path in paths {
-        if !scan.rules.iter().any(|rule| rule.path == *path) {
+        if !scan.rules.iter().any(|rule| rule.has_source(path)) {
             bail!("refusing to delete unknown rule {}", path.display());
         }
     }
@@ -175,7 +244,7 @@ fn ensure_known_rule_for_project_roots(
     project_roots: &[PathBuf],
 ) -> Result<()> {
     let scan = scan_rules_for_project_roots(cwd, project_roots)?;
-    if scan.rules.iter().any(|rule| rule.path == path) {
+    if scan.rules.iter().any(|rule| rule.matches_path(path)) {
         return Ok(());
     }
     bail!("refusing to edit unknown rule {}", path.display())
@@ -184,7 +253,6 @@ fn ensure_known_rule_for_project_roots(
 pub(crate) fn add_rule_file(
     rules: &mut Vec<RuleRecord>,
     warnings: &mut Vec<String>,
-    order: &mut usize,
     agent: AgentKind,
     kind: &str,
     scope: &str,
@@ -194,18 +262,22 @@ pub(crate) fn add_rule_file(
         return;
     }
 
-    match sha256_file(&path) {
-        Ok(sha256) => {
-            rules.push(RuleRecord {
-                agents: vec![agent],
+    let read = || {
+        let resolved_path = fs::canonicalize(&path)?;
+        let sha256 = sha256_file(&resolved_path)?;
+        Ok::<_, anyhow::Error>((resolved_path, sha256))
+    };
+    match read() {
+        Ok((resolved_path, sha256)) => rules.push(RuleRecord {
+            resolved_path,
+            sources: vec![RuleSource {
+                agent,
                 kind: kind.to_string(),
                 scope: scope.to_string(),
                 path,
-                order: *order,
-                sha256,
-            });
-            *order += 1;
-        }
+            }],
+            sha256,
+        }),
         Err(err) => warnings.push(format!("{}: {err:#}", path.display())),
     }
 }
@@ -213,7 +285,6 @@ pub(crate) fn add_rule_file(
 pub(crate) fn add_first_rule_file(
     rules: &mut Vec<RuleRecord>,
     warnings: &mut Vec<String>,
-    order: &mut usize,
     agent: AgentKind,
     scope: &str,
     candidates: Vec<(String, PathBuf)>,
@@ -222,7 +293,7 @@ pub(crate) fn add_first_rule_file(
         if !path.is_file() {
             continue;
         }
-        add_rule_file(rules, warnings, order, agent, &kind, scope, path);
+        add_rule_file(rules, warnings, agent, &kind, scope, path);
         return;
     }
 }
@@ -230,7 +301,6 @@ pub(crate) fn add_first_rule_file(
 pub(crate) fn add_rule_tree(
     rules: &mut Vec<RuleRecord>,
     warnings: &mut Vec<String>,
-    order: &mut usize,
     agent: AgentKind,
     kind: &str,
     scope: &str,
@@ -261,7 +331,7 @@ pub(crate) fn add_rule_tree(
     files.sort();
 
     for path in files {
-        add_rule_file(rules, warnings, order, agent, kind, scope, path);
+        add_rule_file(rules, warnings, agent, kind, scope, path);
     }
 }
 

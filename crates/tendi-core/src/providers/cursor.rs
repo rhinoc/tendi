@@ -1739,13 +1739,11 @@ impl super::AgentProvider for CursorProvider {
         ctx: &ProviderContext,
         rules_out: &mut Vec<RuleRecord>,
         warnings: &mut Vec<String>,
-        order: &mut usize,
     ) {
         if let Some(home) = &ctx.home {
             rules::add_rule_tree(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "cursor-rule",
                 "global",
@@ -1758,7 +1756,6 @@ impl super::AgentProvider for CursorProvider {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "AGENTS.md",
                 "project",
@@ -1767,7 +1764,6 @@ impl super::AgentProvider for CursorProvider {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "CLAUDE.md",
                 "project",
@@ -1776,7 +1772,6 @@ impl super::AgentProvider for CursorProvider {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 ".cursorrules",
                 "project",
@@ -1785,7 +1780,6 @@ impl super::AgentProvider for CursorProvider {
             rules::add_rule_tree(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "cursor-rule",
                 "project",

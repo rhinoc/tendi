@@ -1749,11 +1749,13 @@ fn projection_manifest_invalidates_on_new_edit_and_delete() {
             &workspace,
             &RuleScan {
                 rules: vec![RuleRecord {
-                    agents: vec![AgentKind::Shared],
-                    kind: "agents".to_string(),
-                    scope: "project".to_string(),
-                    path: rule_path.clone(),
-                    order: 0,
+                    resolved_path: rule_path.canonicalize().unwrap(),
+                    sources: vec![crate::rules::RuleSource {
+                        agent: AgentKind::Shared,
+                        kind: "agents".to_string(),
+                        scope: "project".to_string(),
+                        path: rule_path.clone(),
+                    }],
                     sha256: "old".to_string(),
                 }],
                 warnings: Vec::new(),
@@ -1953,11 +1955,13 @@ fn projection_context_does_not_mix_workspaces_and_retries_empty_domain() {
 
     let scan = |path: PathBuf, sha256: &str| RuleScan {
         rules: vec![RuleRecord {
-            agents: vec![AgentKind::Shared],
-            kind: "agents".to_string(),
-            scope: "project".to_string(),
-            path,
-            order: 0,
+            resolved_path: path.canonicalize().unwrap(),
+            sources: vec![crate::rules::RuleSource {
+                agent: AgentKind::Shared,
+                kind: "agents".to_string(),
+                scope: "project".to_string(),
+                path: path,
+            }],
             sha256: sha256.to_string(),
         }],
         warnings: Vec::new(),

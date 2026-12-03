@@ -1,4 +1,5 @@
 use super::*;
+use crate::rules::RuleRecord;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_DATABASE: AtomicU64 = AtomicU64::new(0);
@@ -30,11 +31,13 @@ fn dirty_resources_survive_restart_and_reach_known_workspaces() {
         fs::write(&resource, "shared").unwrap();
         let scan = RuleScan {
             rules: vec![RuleRecord {
-                agents: vec![AgentKind::Shared],
-                kind: "agents".into(),
-                scope: "global".into(),
-                path: resource.clone(),
-                order: 0,
+                resolved_path: resource.canonicalize().unwrap(),
+                sources: vec![crate::rules::RuleSource {
+                    agent: AgentKind::Shared,
+                    kind: "agents".into(),
+                    scope: "global".into(),
+                    path: resource.clone(),
+                }],
                 sha256: String::new(),
             }],
             warnings: vec![],
@@ -45,7 +48,7 @@ fn dirty_resources_survive_restart_and_reach_known_workspaces() {
         {
             let alias = other.join("rule-alias");
             std::os::unix::fs::symlink(&resource, &alias).unwrap();
-            other_scan.rules[0].path = alias;
+            other_scan.rules[0].sources[0].path = alias;
         }
         store.save_rules_for_workspace(&other, &other_scan).unwrap();
         store
@@ -444,5 +447,68 @@ fn outdated_configuration_projection_is_refreshed_after_upgrade() {
             store.projection_status("rules", workspace).unwrap(),
             ProjectionStatus::Stale
         );
+    });
+}
+
+#[test]
+fn legacy_rules_cache_is_skipped_until_rescan() {
+    with_database(|workspace, store| {
+        let scope = workspace_scope_key(workspace).unwrap();
+        store
+            .save_rules_for_workspace(
+                workspace,
+                &RuleScan {
+                    rules: Vec::new(),
+                    warnings: Vec::new(),
+                },
+            )
+            .unwrap();
+        let legacy = serde_json::json!({
+            "rules": [{
+                "agents": ["codex"], "kind": "AGENTS.md", "scope": "project",
+                "path": "AGENTS.md", "order": 0, "sha256": "old"
+            }],
+            "warnings": []
+        })
+        .to_string();
+        store.with_named_write_transaction("test.seed_legacy_rules", |tx| {
+            tx.execute(
+                "UPDATE normalized_snapshots SET source_version = ?1, payload_json = ?2 WHERE domain = 'rules'",
+                params![PROJECTION_PARSER_VERSION, legacy],
+            )?;
+            tx.execute(
+                "UPDATE scoped_projection_contexts SET parser_version = ?1 WHERE domain = 'rules'",
+                params![PROJECTION_PARSER_VERSION],
+            )?;
+            Ok(())
+        }).unwrap();
+        let head = store.projection_head(&scope, "rules").unwrap().unwrap();
+        assert_eq!(
+            store.projection_status("rules", workspace).unwrap(),
+            ProjectionStatus::Stale
+        );
+        assert!(
+            store
+                .read_cached_projection::<RuleScan>("rules", workspace)
+                .unwrap()
+                .is_none()
+        );
+        let (revision, cached) = store
+            .read_cached_projection_with_revision::<RuleScan>("rules", workspace)
+            .unwrap();
+        assert_eq!(revision, head.revision);
+        assert!(cached.is_none());
+
+        let workspace = &workspace.canonicalize().unwrap();
+        let path = workspace.join("AGENTS.md");
+        fs::write(&path, "current").unwrap();
+        let scan = crate::rules::scan_rules(workspace).unwrap();
+        assert!(
+            store
+                .save_rules_for_workspace_if_revision(workspace, &scan, revision)
+                .unwrap()
+        );
+        let cached = store.list_rules_for_workspace(workspace).unwrap().unwrap();
+        assert!(cached.rules.iter().any(|rule| rule.has_source(&path)));
     });
 }

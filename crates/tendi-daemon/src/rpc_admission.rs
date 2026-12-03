@@ -519,6 +519,25 @@ impl Daemon {
             "agent_configs_delete_many" | "rule_file_delete_many" => {
                 paths.extend(strings("paths").into_iter().map(PathBuf::from))
             }
+            "rule_locations_update" => {
+                let path = Path::new(text("resolved_path")?);
+                let scan: tendi_core::rules::RuleScan = store
+                    .read_cached_projection("rules", &self.state.cwd)
+                    .map_err(core_error)?
+                    .ok_or_else(|| conflict_error("rules projection unavailable"))?;
+                let rule = rule_by_resolved_path(&scan, path)?;
+                let add: Vec<_> = strings("add_paths")
+                    .into_iter()
+                    .map(PathBuf::from)
+                    .collect();
+                let remove: Vec<_> = strings("remove_paths")
+                    .into_iter()
+                    .map(PathBuf::from)
+                    .collect();
+                paths.extend(tendi_core::rule_locations::rule_location_resource_paths(
+                    rule, &add, &remove,
+                ));
+            }
             "config_profile_create" | "config_profile_set" => {
                 let agent: runtime_schema::AgentKind =
                     serde_json::from_value(params.get("agent").cloned().unwrap_or(Value::Null))
@@ -1016,7 +1035,7 @@ fn projection_dependencies(method: &str) -> &'static [&'static str] {
         | "hook_set_enabled_many"
         | "hook_review" => &["hooks"],
         "mcp_probe" | "mcp_set_enabled" | "mcp_set_enabled_many" => &["mcp"],
-        "rule_file_save" | "rule_file_delete_many" => &["rules"],
+        "rule_file_save" | "rule_file_delete_many" | "rule_locations_update" => &["rules"],
         // These commands own their cache/refresh policy in the operation
         // itself. Requiring a fresh projection here duplicates the refresh
         // and makes a cached read wait behind unrelated reconciliation.

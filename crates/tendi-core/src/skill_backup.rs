@@ -858,20 +858,25 @@ fn backup_catalog_with_contents(
     if contents.is_some_and(|contents| contents.rules.enabled) && rules_inventory.is_none() {
         bail!("refresh the rules inventory before syncing the selected set");
     }
+    let mut rule_sources = BTreeMap::new();
+    for source in rules_inventory
+        .into_iter()
+        .flat_map(|scan| scan.rules)
+        .flat_map(|rule| rule.sources)
+        .filter(|source| source.scope == "global")
+    {
+        rule_sources
+            .entry(source.path)
+            .and_modify(|agent: &mut crate::skills::AgentKind| *agent = (*agent).min(source.agent))
+            .or_insert(source.agent);
+    }
     catalog.rules = catalog_source_files(
-        rules_inventory
-            .map(|scan| scan.rules)
-            .unwrap_or_default()
+        rule_sources
             .into_iter()
-            .filter(|rule| rule.scope == "global")
-            .filter_map(|rule| {
-                let path = rule.path;
+            .map(|(path, agent)| {
                 let title = source_file_label(&path);
                 let subtitle = path.display().to_string();
-                rule.agents
-                    .into_iter()
-                    .next()
-                    .map(|agent| (agent, path, title, subtitle))
+                (agent, path, title, subtitle)
             })
             .collect(),
         "rules",

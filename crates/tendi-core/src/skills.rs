@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 use serde_yaml::Value;
 use walkdir::WalkDir;
 
-use crate::fsutil::{atomic_write, atomic_write_bytes, sha256_bytes, sha256_file, sha256_text};
+use crate::fsutil::{
+    atomic_write, atomic_write_bytes, create_symlink, sha256_bytes, sha256_file, sha256_text,
+};
 use crate::git::{self, CommandFailure};
 use crate::runtime_contract::InstallationId;
 use crate::skill_targets::{SkillInstallScope, SkillTarget, skill_target_root};
@@ -4943,16 +4945,6 @@ pub(crate) fn global_agent_skill_root(agent: AgentKind) -> Result<PathBuf> {
     crate::providers::agent_provider(agent)
         .global_skill_root(&home)
         .ok_or_else(|| anyhow::anyhow!("unknown agent target"))
-}
-
-#[cfg(unix)]
-fn create_symlink(source: &Path, target: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(source, target)
-}
-
-#[cfg(not(unix))]
-fn create_symlink(_source: &Path, _target: &Path) -> std::io::Result<()> {
-    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }
 
 fn copy_dir(source: &Path, target: &Path) -> Result<()> {

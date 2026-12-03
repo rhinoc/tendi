@@ -567,6 +567,45 @@ impl RuntimeClient {
         let result = Self::decode_response(CommandName::RulesList, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
+    pub fn rules_list_grouped(
+        &mut self,
+        params: tendi_core::generated::runtime_contract::RulesListGroupedRequest,
+    ) -> JsonRpcRequest {
+        self.request(CommandName::RulesListGrouped, params)
+    }
+    pub fn decode_rules_list_grouped_response(
+        request_id: &Value,
+        value: Value,
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::RulesListGroupedResponse> {
+        let result = Self::decode_response(CommandName::RulesListGrouped, request_id, value)?;
+        Ok(serde_json::from_value(result)?)
+    }
+    pub fn rule_locations_get(
+        &mut self,
+        params: tendi_core::generated::runtime_contract::RuleLocationsGetRequest,
+    ) -> JsonRpcRequest {
+        self.request(CommandName::RuleLocationsGet, params)
+    }
+    pub fn decode_rule_locations_get_response(
+        request_id: &Value,
+        value: Value,
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::RuleLocationsGetResponse> {
+        let result = Self::decode_response(CommandName::RuleLocationsGet, request_id, value)?;
+        Ok(serde_json::from_value(result)?)
+    }
+    pub fn rule_locations_update(
+        &mut self,
+        params: tendi_core::generated::runtime_contract::RuleLocationsUpdateRequest,
+    ) -> JsonRpcRequest {
+        self.request(CommandName::RuleLocationsUpdate, params)
+    }
+    pub fn decode_rule_locations_update_response(
+        request_id: &Value,
+        value: Value,
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::RuleLocationsUpdateResponse> {
+        let result = Self::decode_response(CommandName::RuleLocationsUpdate, request_id, value)?;
+        Ok(serde_json::from_value(result)?)
+    }
     pub fn rule_file_read(
         &mut self,
         params: tendi_core::generated::runtime_contract::RuleFileReadRequest,

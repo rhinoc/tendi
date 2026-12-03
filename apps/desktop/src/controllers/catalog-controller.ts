@@ -67,7 +67,7 @@ function recordKey(domain: RuntimeDomainKey, row: Record<string, unknown>): stri
   if (domain === RuntimeDomainKey.Skills) return `${row.id ?? ""}`;
   if (domain === RuntimeDomainKey.Agents) return `${row.id ?? row.name ?? row.path ?? ""}`;
   if (domain === RuntimeDomainKey.Prompts) return `${row.id ?? ""}`;
-  if (domain === RuntimeDomainKey.Rules) return `${row.path ?? ""}`;
+  if (domain === RuntimeDomainKey.Rules) return `${row.resolved_path ?? ""}`;
   if (domain === RuntimeDomainKey.Hooks) return `${row.agent ?? ""}\0${row.path ?? ""}\0${row.event ?? ""}`;
   return `${row.agent ?? ""}\0${row.name ?? ""}\0${row.path ?? ""}`;
 }
@@ -164,10 +164,21 @@ export function applyMcpCommandResult(current: RuntimeData, result: unknown): Ru
 }
 
 export function applyRuleCommandResult(current: RuntimeData, result: unknown): RuntimeData | null {
+  if (isRecord(result) && typeof result.previousPath === "string" && isRecord(result.updated)) {
+    const rule = normalizeRule(result.updated);
+    if (!rule) return null;
+    const rules = current.rules.filter((item) => item.resolved_path !== result.previousPath);
+    return applyNormalizedRows(current, RuntimeDomainKey.Rules, [...rules, rule]);
+  }
   if (!isRecord(result) || !Array.isArray(result.deleted) || result.deleted.some((path) => typeof path !== "string")) return null;
   const deleted = new Set(result.deleted);
-  const rules = current.rules.filter((rule) => !deleted.has(rule.path));
-  return rules.length === current.rules.length ? current : { ...current, rules };
+  const rules = current.rules.flatMap((rule) => {
+    if (deleted.has(rule.resolved_path)) return [];
+    const sources = rule.sources.filter((source) => !deleted.has(source.path));
+    if (!sources.length) return [];
+    return sources.length === rule.sources.length ? [rule] : [{ ...rule, sources }];
+  });
+  return applyNormalizedRows(current, RuntimeDomainKey.Rules, rules);
 }
 
 export function buildCatalogIndexes(data: RuntimeData, previous?: CatalogIndexes): CatalogIndexes {
@@ -280,10 +291,12 @@ function skillMatchesProjectScope(skill: NormalizedSkill, filter: ProjectScopeFi
   return skill.paths.some((path) => `${path.scope}`.trim().toLowerCase() === filter);
 }
 
-function ruleMatchesProjectScope(rule: RuleRecord, filter: ProjectScopeFilter, projects: readonly ProjectSummary[]): boolean {
-  if (filter === ProjectScopeFilter.All) return true;
-  const projectScoped = explicitProjectScope(rule.scope) ?? pathIsProjectScoped(rule.path, projects);
-  return matchesProjectScope(filter, projectScoped);
+function ruleMatchesProjectScope(rule: RuleRecord, filter: ProjectScopeFilter, projects: readonly ProjectSummary[], agentFilter: string): boolean {
+  return rule.sources.some((source) => {
+    if (agentFilter !== ALL_AGENT_FILTER && !sameAgent(source.agent, agentFilter)) return false;
+    const projectScoped = explicitProjectScope(source.scope) ?? pathIsProjectScoped(source.path, projects);
+    return matchesProjectScope(filter, projectScoped);
+  });
 }
 
 function hookMatchesProjectScope(hook: HookRecord, filter: ProjectScopeFilter, projects: readonly ProjectSummary[]): boolean {
@@ -302,12 +315,13 @@ export function selectProjectScopeView(
   view: CatalogView,
   filter: ProjectScopeFilter,
   projects: readonly ProjectSummary[] = [],
+  agentFilter = ALL_AGENT_FILTER,
 ): CatalogView {
   if (filter === ProjectScopeFilter.All) return view;
   return {
     ...view,
     skills: view.skills.filter((skill) => skillMatchesProjectScope(skill, filter)),
-    rules: view.rules.filter((rule) => ruleMatchesProjectScope(rule, filter, projects)),
+    rules: view.rules.filter((rule) => ruleMatchesProjectScope(rule, filter, projects, agentFilter)),
     hooks: view.hooks.filter((hook) => hookMatchesProjectScope(hook, filter, projects)),
     mcp: view.mcp.filter((server) => mcpMatchesProjectScope(server, filter, projects)),
   };

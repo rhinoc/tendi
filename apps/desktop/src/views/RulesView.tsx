@@ -1,14 +1,14 @@
 import { Tooltip } from "../components/shared/Tooltip.tsx";
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { ContextMenu, DropdownMenu } from "radix-ui";
-import { Code2, Copy, FolderOpen, Info, ScrollText, SearchX, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Code2, Copy, FolderOpen, Info, ScrollText, SearchX, Trash2 } from "lucide-react";
 import { Group as PanelGroup, Panel } from "react-resizable-panels";
 
 import { DataTable } from "../components/DataTable.tsx";
 import { ColumnDataType, type ColumnDef, type SortState } from "../components/DataTable.types";
 import { SortDirection } from "../lib/sort.ts";
 import { useTabState } from "../lib/tab-state.ts";
-import { releaseCleanEditorDraft, updateEditorDraft, useEditorDraft } from "../lib/editor-draft-state.ts";
+import { discardEditorDraft, releaseCleanEditorDraft, updateEditorDraft, useEditorDraft } from "../lib/editor-draft-state.ts";
 import { DiffLineKind } from "../lib/diff.ts";
 import { AgentChips } from "../components/shared/AgentChips.tsx";
 import { CopyButton } from "../components/shared/CopyButton.tsx";
@@ -31,9 +31,11 @@ import { SearchField } from "../components/shared/SearchField.tsx";
 import { Toast } from "../components/shared/Toast.tsx";
 import type { SkillDependencyRecord } from "../features/skills/SkillDependencyGraph.tsx";
 import { ruleColumns as sharedRuleColumns } from "../lib/tableColumns.tsx";
-import { actionLabels, copiedPathLabel, copyPathLabel, EMPTY_DISPLAY_VALUE, revealPathLabel, RULE_FREEZE_COLUMN, scopeColumnFromValue, selectionDeleteLabel, TableSelectionActionId, TauriCommand, diffPreview, formatUserPath, friendlyAgent, ruleAgents, ruleKey, ruleSelectionActionIds, ruleSortValue, ruleTitle, safeInvoke, scopeNameForValue, suppressNextClick, type ProjectSummary, type RuleRecord } from "../lib/index.ts";
+import { actionLabels, copiedPathLabel, copyPathLabel, EMPTY_DISPLAY_VALUE, revealPathLabel, RULE_FREEZE_COLUMN, scopeColumnFromValue, selectionDeleteLabel, TableSelectionActionId, TauriCommand, diffPreview, formatUserPath, friendlyAgent, ruleAgents, ruleKey, ruleSelectionActionIds, ruleKinds, ruleScopes, ruleSourcePaths, ruleTitle, safeInvoke, suppressNextClick, type ProjectSummary, type RuleRecord } from "../lib/index.ts";
 import { ruleSkillReferences, selectRuleListView } from "../controllers/rule-controller.ts";
+import { ruleHasGlobalSource } from "../lib/rules.ts";
 import type { CatalogMutationResponse } from "../lib/runtime-gateway.ts";
+import { RuleLocationDialog } from "../features/rules/RuleLocationDialog.tsx";
 import { useRuleEditor } from "../features/rules/useRuleEditor.ts";
 import { useRuleOperations } from "../features/rules/useRuleOperations.ts";
 
@@ -53,22 +55,25 @@ type RuleMenuComponents = {
   Separator: ComponentType<{ className?: string }>;
 };
 
-function ruleSourcePath(rule: RuleRecord): string {
-  return rule.path;
-}
-
 function ruleSelectionActions(
   selectedRows: RuleTableRow[],
   Menu: RuleMenuComponents,
   requestDeleteRules: (rows: RuleTableRow[]) => void,
   filterDeletableRules: (rows: readonly RuleTableRow[]) => RuleTableRow[],
+  manageLocations: (rule: RuleRecord) => void,
   deleting: boolean,
 ): DataTableSelectionActionDefinition[] {
   const row = selectedRows.length === 1 ? selectedRows[0] : undefined;
   if (selectedRows.length === 0 || ruleSelectionActionIds(selectedRows.length).length === 0) return [];
-  const path = row ? ruleSourcePath(row.rule) : "";
+  const path = row ? row.rule.resolved_path : "";
   const deletable = filterDeletableRules(selectedRows);
   const deleteLabel = selectionDeleteLabel("rule", selectedRows.length);
+  const canManageLocations = row && ruleHasGlobalSource(row.rule);
+  const openLocations = () => {
+    if (!row || !canManageLocations) return;
+    manageLocations(row.rule);
+  };
+  const locationLabel = "Manage locations";
   const actions: Record<string, DataTableSelectionActionDefinition> = {
     [TableSelectionActionId.OpenEditor]: {
       id: TableSelectionActionId.OpenEditor,
@@ -89,6 +94,12 @@ function ruleSelectionActions(
       menu: <CopyPathMenuItem Menu={Menu} path={path} />,
       measure: <><Copy size={15} /><span>{actionLabels.copyPath}</span></>,
     },
+    [TableSelectionActionId.Locations]: {
+      id: TableSelectionActionId.Locations,
+      direct: <button aria-label={locationLabel} onClick={openLocations}><ArrowRightLeft size={15} /><span>{locationLabel}</span></button>,
+      menu: <Menu.Item className="menuItem" onSelect={() => { suppressNextClick(); openLocations(); }}><ArrowRightLeft size={14} />{locationLabel}</Menu.Item>,
+      measure: <><ArrowRightLeft size={15} /><span>{locationLabel}</span></>,
+    },
     [TableSelectionActionId.Delete]: {
       id: TableSelectionActionId.Delete,
       direct: <button type="button" className="danger" aria-label={deleteLabel} disabled={deletable.length === 0 || deleting} onClick={() => requestDeleteRules(deletable)}><Trash2 size={15} /><span>{deleteLabel}</span></button>,
@@ -97,16 +108,18 @@ function ruleSelectionActions(
       separatorBefore: true,
     },
   };
-  return ruleSelectionActionIds(selectedRows.length).map((id) => actions[id]);
+  return ruleSelectionActionIds(selectedRows.length)
+    .filter((id) => id !== TableSelectionActionId.Locations || canManageLocations)
+    .map((id) => actions[id]);
 }
 
-function RuleActionsCell({ rule, requestDeleteRules, filterDeletableRules, deleting }: { rule: RuleRecord; requestDeleteRules: (rows: RuleTableRow[]) => void; filterDeletableRules: (rows: readonly RuleTableRow[]) => RuleTableRow[]; deleting: boolean }) {
+function RuleActionsCell({ rule, requestDeleteRules, filterDeletableRules, manageLocations, deleting }: { rule: RuleRecord; requestDeleteRules: (rows: RuleTableRow[]) => void; filterDeletableRules: (rows: readonly RuleTableRow[]) => RuleTableRow[]; manageLocations: (rule: RuleRecord) => void; deleting: boolean }) {
   return (
     <RowActionsMenu
       ariaLabel={`Rule actions for ${ruleTitle(rule)}`}
       onOpenChange={(open) => { if (!open) suppressNextClick(); }}
     >
-      {renderDataTableSelectionMenu(ruleSelectionActions([{ key: ruleKey(rule), id: ruleKey(rule), rule }], DropdownMenu, requestDeleteRules, filterDeletableRules, deleting))}
+      {renderDataTableSelectionMenu(ruleSelectionActions([{ key: ruleKey(rule), id: ruleKey(rule), rule }], DropdownMenu, requestDeleteRules, filterDeletableRules, manageLocations, deleting))}
     </RowActionsMenu>
   );
 }
@@ -121,12 +134,12 @@ function RuleInfoMenu({
   onOpenSkill?: (skillId: string) => void;
 }) {
   const title = ruleTitle(rule);
-  const path = ruleSourcePath(rule);
+  const path = rule.resolved_path;
   const displayPath = formatUserPath(path);
   const agents = ruleAgents(rule);
   const agentLabels = agents.map((agent) => friendlyAgent(agent)).join(", ");
-  const kind = rule.kind && rule.kind !== title ? rule.kind : "";
-  const order = typeof rule.order === "number" && rule.order !== 0 ? `${rule.order}` : "";
+  const kind = ruleKinds(rule);
+  const sources = ruleSourcePaths(rule);
   return (
     <InfoDropdownMenu
       trigger={(
@@ -142,14 +155,9 @@ function RuleInfoMenu({
                 <AgentChips agents={agents} />
                 <span className="ruleInfoValue">{agentLabels}</span>
             </InfoSection>
-            {rule.scope && (
-              <InfoSection label="Scope"><span className="ruleInfoValue">{rule.scope}</span></InfoSection>
-            )}
-            {kind && (
+            <InfoSection label="Scope"><span className="ruleInfoValue">{ruleScopes(rule)}</span></InfoSection>
+            {kind !== title && (
               <InfoSection label="Kind"><span className="ruleInfoValue">{kind}</span></InfoSection>
-            )}
-            {order && (
-              <InfoSection label="Order"><span className="ruleInfoValue">{order}</span></InfoSection>
             )}
             {path && (
               <InfoSection label="Path" className="ruleInfoPath">
@@ -161,6 +169,16 @@ function RuleInfoMenu({
                     <FolderOpen size={13} />
                   </IconButton>
                   <CopyButton iconOnly value={path} copyLabel={copyPathLabel("rule")} copiedLabel={copiedPathLabel("rule")} />
+              </InfoSection>
+            )}
+            {(sources.length > 1 || sources[0] !== path) && (
+              <InfoSection label="Sources" className="ruleInfoPath" valueLine={false}>
+                {sources.map((sourcePath) => (
+                  <div key={sourcePath} className="infoValueLine">
+                    <AgentChips agents={ruleAgents(rule, sourcePath)} />
+                    <Tooltip content={formatUserPath(sourcePath)} onlyWhenTruncated><code>{formatUserPath(sourcePath)}</code></Tooltip>
+                  </div>
+                ))}
               </InfoSection>
             )}
             {referencedSkills.length > 0 && (
@@ -192,6 +210,7 @@ export function RulesView({
   onOpenSkill,
   onDeleteRules,
   onRuleSaved,
+  onRuleLocationsApplied,
   locateRuleId,
   onLocateRuleComplete,
   projects,
@@ -207,6 +226,7 @@ export function RulesView({
   onDeleteRules?: (paths: string[]) => Promise<CatalogMutationResponse>;
   onBeginMutation: () => () => void;
   onRuleSaved?: (path: string, sha256: string) => void;
+  onRuleLocationsApplied: (previousPath: string, rule: RuleRecord) => void;
   locateRuleId?: string;
   onLocateRuleComplete?: (id: string) => void;
   projects?: ProjectSummary[];
@@ -217,12 +237,20 @@ export function RulesView({
   const { items: ruleItems, tableRows } = ruleView;
   const [activeKey, setActiveKey] = useTabState("rules.activeKey", ruleItems[0]?.key ?? "");
   const [selected, setSelected] = useState<string[]>([]);
-  const [sort, setSort] = useTabState<SortState>("rules.sort", { key: "order", direction: SortDirection.Asc });
+  const [sort, setSort] = useTabState<SortState>("rules.sort.source", { key: "source", direction: SortDirection.Asc });
   const [detailCollapsed, setDetailCollapsed] = useTabState("rules.detailCollapsed", false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [pendingKey, setPendingKey] = useState("");
-  const [pendingDeleteRows, setPendingDeleteRows] = useState<RuleTableRow[]>([]);
+  const [pendingDeletePaths, setPendingDeletePaths] = useState<string[]>([]);
   const [pendingDeleteConfirmRows, setPendingDeleteConfirmRows] = useState<RuleTableRow[]>([]);
+  const [selectedDeletePaths, setSelectedDeletePaths] = useState<string[]>([]);
+  const [locationDialog, setLocationDialog] = useState<{ rule: RuleRecord; open: boolean; opening: number }>();
+  const manageLocations = useCallback((rule: RuleRecord) => {
+    setLocationDialog((current) => ({ rule, open: true, opening: (current?.opening ?? 0) + 1 }));
+  }, []);
+  const closeLocations = useCallback(() => {
+    setLocationDialog((current) => current && { ...current, open: false });
+  }, []);
   const [ruleLocatorRequest, setRuleLocatorRequest] = useState("");
   const clearSelection = useCallback(() => setSelected([]), []);
   const clearPendingDelete = useCallback(() => setPendingDeleteConfirmRows([]), []);
@@ -245,7 +273,7 @@ export function RulesView({
   }, [onLocateRuleComplete]);
   const activeItem = useMemo(() => ruleItems.find((item) => item.key === activeKey), [activeKey, ruleItems]);
   const activeRule = activeItem?.rule ?? null;
-  const ruleDraftKey = `rules:${activeRule?.path ?? "__none__"}`;
+  const ruleDraftKey = `rules:${activeRule?.resolved_path ?? "__none__"}`;
   const draft = useEditorDraft(ruleDraftKey);
   useEffect(() => () => releaseCleanEditorDraft(ruleDraftKey), [ruleDraftKey]);
   const { hasLoadedRule, loading, loadFailed, retryLoad, save } = useRuleEditor({
@@ -280,19 +308,42 @@ export function RulesView({
   const requestDeleteRules = useCallback((items: RuleTableRow[]) => {
     const deletable = filterDeletableRules(items);
     if (deletable.length === 0) return;
-    if (dirty && deletable.some((item) => item.rule.path === activeRule?.path)) {
+    setSelectedDeletePaths(deletable.flatMap(({ rule }) => {
+      const paths = ruleSourcePaths(rule);
+      return paths.length === 1 ? paths : [];
+    }));
+    setPendingDeleteConfirmRows(deletable);
+  }, [filterDeletableRules]);
+  const deletePaths = [...new Set(pendingDeleteConfirmRows.flatMap(({ rule }) => ruleSourcePaths(rule)))];
+  const chooseDeletePaths = pendingDeleteConfirmRows.some(({ rule }) => ruleSourcePaths(rule).length > 1);
+  const deletesSharedTarget = pendingDeleteConfirmRows.some(({ rule }) =>
+    selectedDeletePaths.includes(rule.resolved_path)
+      && rule.sources.some((source) => !selectedDeletePaths.includes(source.path)));
+  const confirmDeleteRules = () => {
+    const removesActiveRule = activeRule && (
+      selectedDeletePaths.includes(activeRule.resolved_path)
+        || activeRule.sources.every((source) => selectedDeletePaths.includes(source.path))
+    );
+    if (dirty && removesActiveRule) {
       setPendingKey("");
-      setPendingDeleteRows(deletable);
+      setPendingDeletePaths(selectedDeletePaths);
       setPendingDeleteConfirmRows([]);
       setShowDiscardDialog(true);
       return;
     }
-    setPendingDeleteConfirmRows(deletable);
-  }, [activeRule?.path, dirty, filterDeletableRules]);
-  const confirmDeleteRules = useCallback(async () => {
-    const targets = pendingDeleteConfirmRows;
-    if (targets.length > 0) await deleteRules(targets);
-  }, [deleteRules, pendingDeleteConfirmRows]);
+    void deleteRules(selectedDeletePaths);
+  };
+  const applyRuleLocations = (previousPath: string, rule: RuleRecord) => {
+    if (activeKey === previousPath && previousPath !== rule.resolved_path) {
+      if (dirty) {
+        updateEditorDraft(`rules:${rule.resolved_path}`, draft);
+        discardEditorDraft(ruleDraftKey);
+      }
+      setActiveKey(rule.resolved_path);
+    }
+    clearSelection();
+    onRuleLocationsApplied(previousPath, rule);
+  };
   const columns = useMemo((): ColumnDef<RuleTableRow>[] => [
     {
       key: "source",
@@ -303,7 +354,7 @@ export function RulesView({
       sortValue: (row) => ruleTitle(row.rule).toLowerCase(),
       width: "var(--data-freeze-column-width, 292px)",
       render: (row) => {
-        const path = row.rule.path;
+        const path = row.rule.resolved_path;
         const displayPath = formatUserPath(path);
         return (
           <>
@@ -313,51 +364,23 @@ export function RulesView({
         );
       },
     },
-    ...sharedRuleColumns
-      .filter((column) => column.key !== "source" && column.key !== "scope")
-      .map((column): ColumnDef<RuleTableRow> => {
-        const next: ColumnDef<RuleTableRow> = {
-          key: column.key,
-          width: column.width,
-          header: column.label ?? column.header,
-          type: column.type ?? (["agents", "kind", "scope"].includes(column.key) ? ColumnDataType.Enum : ColumnDataType.Text),
-          sortable: true,
-          sortValue: (row) => ruleSortValue({ rule: row.rule }, column.key),
-        };
-        if (column.key === "agents") {
-          next.groupBy = (row) => ruleAgents(row.rule).join(", ");
-          next.render = (row) => column.render?.(row.rule);
-        } else if (column.key === "kind") {
-          next.groupBy = (row) => row.rule.kind;
-          next.value = (row) => row.rule.kind;
-        } else if (column.key === "scope") {
-          next.groupBy = (row) => scopeNameForValue(row.rule.scope);
-          next.value = (row) => scopeNameForValue(row.rule.scope);
-        } else if (column.render) {
-          next.render = (row) => column.render?.({ ...row.rule });
-        } else if (column.value) {
-          next.value = (row) => column.value?.({ ...row.rule });
-        } else {
-          next.value = (row) => row.rule[column.key as keyof RuleRecord];
-        }
-        return next;
-      }),
-    ...(projectList.length > 0 ? [scopeColumnFromValue<RuleTableRow>((row) => row.rule.scope)] : []),
+    ...sharedRuleColumns<RuleTableRow>((row) => row.rule, manageLocations),
+    ...(projectList.length > 0 ? [scopeColumnFromValue<RuleTableRow>((row) => ruleScopes(row.rule))] : []),
     {
       key: "actions",
       header: "",
       width: "40px",
-      render: (row) => <RuleActionsCell rule={row.rule} requestDeleteRules={requestDeleteRules} filterDeletableRules={filterDeletableRules} deleting={deleting} />,
+      render: (row) => <RuleActionsCell rule={row.rule} requestDeleteRules={requestDeleteRules} filterDeletableRules={filterDeletableRules} manageLocations={manageLocations} deleting={deleting} />,
     },
-  ], [deleting, filterDeletableRules, projectList, requestDeleteRules]);
+  ], [deleting, filterDeletableRules, manageLocations, projectList, requestDeleteRules]);
   const rowContextMenu = useCallback((row: RuleTableRow, { selectedRows, selected: isSelected }: { selectedRows: RuleTableRow[]; selected: boolean }) => {
     const actionRows = isSelected ? selectedRows : [row];
-    const actions = ruleSelectionActions(actionRows, ContextMenu, requestDeleteRules, filterDeletableRules, deleting);
+    const actions = ruleSelectionActions(actionRows, ContextMenu, requestDeleteRules, filterDeletableRules, manageLocations, deleting);
     return actions.length > 0 ? renderDataTableSelectionMenu(actions) : null;
-  }, [deleting, filterDeletableRules, requestDeleteRules]);
+  }, [deleting, filterDeletableRules, manageLocations, requestDeleteRules]);
   const bottomBar = useCallback((selectedRows: RuleTableRow[]) => (
-    <DataTableSelectionActions actions={ruleSelectionActions(selectedRows, DropdownMenu, requestDeleteRules, filterDeletableRules, deleting)} ariaLabel="More selected rule actions" />
-  ), [deleting, filterDeletableRules, requestDeleteRules]);
+    <DataTableSelectionActions actions={ruleSelectionActions(selectedRows, DropdownMenu, requestDeleteRules, filterDeletableRules, manageLocations, deleting)} ariaLabel="More selected rule actions" />
+  ), [deleting, filterDeletableRules, manageLocations, requestDeleteRules]);
 
   useEffect(() => {
     if (!activeKey && ruleItems[0]) setActiveKey(ruleItems[0].key);
@@ -393,11 +416,9 @@ export function RulesView({
   };
 
   const discardAndOpenPending = () => {
-    const deleteTargets = pendingDeleteRows;
-    setPendingDeleteRows([]);
-    if (deleteTargets.length > 0) {
+    if (pendingDeletePaths.length > 0) {
       updateEditorDraft(ruleDraftKey, (current) => ({ ...current, content: current.originalContent }));
-      setPendingDeleteConfirmRows(deleteTargets);
+      void deleteRules(pendingDeletePaths);
       return;
     }
     if (pendingKey) {
@@ -410,12 +431,22 @@ export function RulesView({
 
   return (
     <PanelGroup className="sessionsLayout rulesLayout" orientation="horizontal">
+      {locationDialog && (
+        <RuleLocationDialog
+          key={locationDialog.opening}
+          open={locationDialog.open}
+          rule={locationDialog.rule}
+          onBeginMutation={onBeginMutation}
+          onClose={closeLocations}
+          onApplied={applyRuleLocations}
+        />
+      )}
       <DiscardChangesDialog
         open={showDiscardDialog}
         onOpenChange={(open) => {
           setShowDiscardDialog(open);
           if (!open) {
-            setPendingDeleteRows([]);
+            setPendingDeletePaths([]);
             setPendingKey("");
           }
         }}
@@ -423,11 +454,14 @@ export function RulesView({
       />
       <DeleteConfirmationDialog
         open={pendingDeleteConfirmRows.length > 0}
-        items={pendingDeleteConfirmRows.map((item) => formatUserPath(item.rule.path))}
+        items={deletePaths}
+        formatItem={formatUserPath}
+        selection={chooseDeletePaths ? { items: selectedDeletePaths, onChange: setSelectedDeletePaths } : undefined}
+        description={deletesSharedTarget ? "Deleting the shared file will break the remaining links to it." : undefined}
         itemLabel="rule"
         busy={deleting}
         onOpenChange={(open) => { if (!open) setPendingDeleteConfirmRows([]); }}
-        onConfirm={() => { void confirmDeleteRules(); }}
+        onConfirm={confirmDeleteRules}
       />
       <Panel className="sessionListPanel ruleListPanel" defaultSize="54%" minSize="360px">
         <div className="sessionListPane ruleListPane">
@@ -448,7 +482,6 @@ export function RulesView({
               onDeleteSelected={requestDeleteRules}
               enableMarquee
               scrollRestorationKey="rules.list"
-              defaultSort={{ key: "order", direction: SortDirection.Asc }}
               sort={sort}
               onSortChange={setSort}
               freezeColumn={RULE_FREEZE_COLUMN}
@@ -507,7 +540,7 @@ export function RulesView({
               <div className="ruleEditorContent">
                 <Suspense fallback={<EditorStatePlaceholder className="ruleEditorLoading" label="Loading editor" />}>
                   <MarkdownFilePane
-                    activePath={ruleSourcePath(activeRule)}
+                    activePath={activeRule.resolved_path}
                     dirty={dirty}
                     diffStats={diffStats}
                     content={content}

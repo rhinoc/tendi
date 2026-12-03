@@ -1,9 +1,10 @@
+import { ruleAgents, ruleHasGlobalSource, ruleKinds } from "./rules.ts";
 import { ColumnDataType, type ColumnDef } from "../components/DataTable.types";
 import { AgentBadge } from "../components/shared/AgentBadge.tsx";
 import { AgentChips } from "../components/shared/AgentChips.tsx";
 import { McpServerIcon } from "../components/shared/McpServerIcon.tsx";
 import { Tooltip } from "../components/shared/Tooltip.tsx";
-import { basename, EMPTY_DISPLAY_VALUE, friendlyAgent, mcpDisplayName, mcpToolCount, scopeNameForValue } from "./index.ts";
+import { EMPTY_DISPLAY_VALUE, friendlyAgent, mcpDisplayName, mcpToolCount, scopeNameForValue } from "./index.ts";
 import type { McpRecord, RuleRecord } from "./index.ts";
 
 type AgentRow = { agent?: string | null };
@@ -19,38 +20,41 @@ export const agentColumn: ColumnDef<AgentRow> = {
   render: (row) => <AgentBadge agent={friendlyAgent(row.agent)} />,
 };
 
-type RuleRow = RuleRecord;
-
-export const ruleColumns: ColumnDef<RuleRow>[] = [
-  {
-    key: "agents",
-    header: "Agents",
-    label: "Agents",
-  type: ColumnDataType.Enum,
-    width: "96px",
-    groupBy: (row) => row.agents.join(", "),
-    sortValue: (row) => row.agents.join(",").toLowerCase(),
-    render: (row) => <AgentChips agents={row.agents} />,
-  },
-  { key: "kind", header: "Kind", label: "Kind", type: ColumnDataType.Enum, width: "96px" },
-  { key: "scope", header: "Scope", label: "Scope", type: ColumnDataType.Enum, width: "96px" },
-  {
-    key: "order",
-    header: "Order",
-    label: "Order",
-    type: ColumnDataType.Text,
-    width: "72px",
-    sortValue: (row) => row.order,
-  },
-  {
-    key: "source",
-    header: "Source",
-    label: "Source",
-    type: ColumnDataType.Text,
-    width: "minmax(120px, 1fr)",
-    value: (row) => basename(row.path),
-  },
-];
+export function ruleColumns<TRow>(
+  getRule: (row: TRow) => RuleRecord,
+  onManageLocations: (rule: RuleRecord) => void,
+): ColumnDef<TRow>[] {
+  return [
+    {
+      key: "agents",
+      header: "Agents",
+      type: ColumnDataType.Enum,
+      width: "96px",
+      sortable: true,
+      groupBy: (row) => ruleAgents(getRule(row)).join(", "),
+      sortValue: (row) => ruleAgents(getRule(row)).map(friendlyAgent).join(",").toLowerCase(),
+      render: (row) => {
+        const rule = getRule(row);
+        return (
+          <AgentChips
+            agents={ruleAgents(rule)}
+            onAgentClick={ruleHasGlobalSource(rule) ? () => onManageLocations(rule) : undefined}
+          />
+        );
+      },
+    },
+    {
+      key: "kind",
+      header: "Kind",
+      type: ColumnDataType.Enum,
+      width: "96px",
+      sortable: true,
+      groupBy: (row) => ruleKinds(getRule(row)),
+      sortValue: (row) => ruleKinds(getRule(row)).toLowerCase(),
+      value: (row) => ruleKinds(getRule(row)),
+    },
+  ];
+}
 
 type McpRow = McpRecord;
 

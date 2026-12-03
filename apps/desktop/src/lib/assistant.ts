@@ -208,13 +208,8 @@ export function assistantPromptSuggestions(context: AssistantContext): Assistant
       return [
         {
           label: "Find rules to review",
-          detail: pageScopeDetail(context, "Check scope, order, and agent coverage.", "rules"),
-          message: "Review the Rules rows in the current Tendi context and list rules with conflicting scope, suspicious order, or incomplete agent coverage.",
-        },
-        {
-          label: "Explain the rule order",
-          detail: "Show which rule wins and why.",
-          message: "Explain how the visible rules are ordered and where their scopes overlap. Call out any order that could surprise me.",
+          detail: pageScopeDetail(context, "Check scope and agent coverage.", "rules"),
+          message: "Review the Rules rows in the current Tendi context and list rules with overlapping scopes or incomplete agent coverage.",
         },
         {
           label: "Simplify these rules",

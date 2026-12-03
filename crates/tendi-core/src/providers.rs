@@ -449,12 +449,15 @@ pub(crate) trait AgentProvider: Sync {
         false
     }
 
+    fn global_rule_locations(&self, _ctx: &ProviderContext) -> Vec<(&'static str, PathBuf)> {
+        Vec::new()
+    }
+
     fn scan_rules(
         &self,
         _ctx: &ProviderContext,
         _rules: &mut Vec<RuleRecord>,
         _warnings: &mut Vec<String>,
-        _order: &mut usize,
     ) {
     }
 

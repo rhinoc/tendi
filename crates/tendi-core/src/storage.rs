@@ -55,7 +55,7 @@ pub(crate) mod migrations;
 mod transaction;
 
 use crate::{
-    HookScan, McpScan, RuleRecord, RuleScan, ScanReport,
+    HookScan, McpScan, RuleScan, ScanReport,
     analytics::{
         self, AnalyticsCapabilities, AnalyticsCoverage, AnalyticsProviderCapability,
         AnalyticsRefreshProgress, AnalyticsRefreshReport, OverviewAnalytics,
@@ -92,6 +92,14 @@ const SESSION_ANALYTICS_BATCH_SIZE: usize = 64;
 pub(crate) const STORAGE_SCHEMA_VERSION: i64 = 7;
 const SESSION_SEARCH_INDEX_VERSION: i64 = 2;
 pub(crate) const PROJECTION_PARSER_VERSION: &str = "scan-v10";
+const RULE_PROJECTION_VERSION: &str = "rules-v1";
+
+fn projection_parser_version(domain: &str) -> &'static str {
+    match domain {
+        "rules" => RULE_PROJECTION_VERSION,
+        _ => PROJECTION_PARSER_VERSION,
+    }
+}
 pub(crate) const ANALYTICS_JSON_ENCODING: &str = "zlib-v1";
 pub(crate) const SESSION_SEARCH_FTS_OPTIMIZE_MUTATIONS: i64 = 50_000;
 pub(crate) const SESSION_SEARCH_FTS_OPTIMIZE_MIN_MUTATIONS: i64 = 2_000;
@@ -1206,10 +1214,6 @@ pub(crate) fn agent_label(agent: AgentKind) -> &'static str {
     crate::providers::agent_provider(agent).storage_key()
 }
 
-fn primary_rule_agent(rule: &RuleRecord) -> Option<AgentKind> {
-    rule.agents.first().copied()
-}
-
 fn parse_agent_label(value: &str) -> Option<AgentKind> {
     crate::providers::parse_agent(value).ok()
 }
@@ -1260,6 +1264,9 @@ fn manifest_source_kinds(domain: &str) -> Result<Vec<&'static str>> {
 }
 
 fn manifest_entry_is_current(entry: &FsManifestEntry) -> bool {
+    if entry.source_kind == "rule" && fs::canonicalize(&entry.path).ok() != entry.resource_path {
+        return false;
+    }
     let Ok(metadata) = fs::metadata(&entry.path) else {
         return entry.mtime_ns.is_none() && entry.size.is_none();
     };
@@ -1506,19 +1513,24 @@ fn manifest_entries_for_skills(scan: &SkillScan, workspace_root: &Path) -> Vec<F
 
 fn manifest_entries_for_rules(scan: &RuleScan, workspace_root: &Path) -> Vec<FsManifestEntry> {
     let mut entries = Vec::new();
+    let mut paths = BTreeSet::new();
     for rule in &scan.rules {
-        let Some(agent) = primary_rule_agent(rule) else {
-            continue;
-        };
-        entries.push(manifest_entry_for_path(
-            "rule",
-            &rule.path,
-            rule.path.parent().unwrap_or(workspace_root),
-            Some(agent_label(agent).to_string()),
-            Some(rule.scope.clone()),
-            (!rule.sha256.is_empty()).then(|| rule.sha256.clone()),
-            PROJECTION_PARSER_VERSION,
-        ));
+        for source in &rule.sources {
+            if !paths.insert(&source.path) {
+                continue;
+            }
+            let mut entry = manifest_entry_for_path(
+                "rule",
+                &source.path,
+                source.path.parent().unwrap_or(workspace_root),
+                Some(agent_label(source.agent).to_string()),
+                Some(source.scope.clone()),
+                Some(rule.sha256.clone()),
+                RULE_PROJECTION_VERSION,
+            );
+            entry.resource_path = Some(rule.resolved_path.clone());
+            entries.push(entry);
+        }
     }
     append_manifest_candidates(&mut entries, "rules", workspace_root);
     entries

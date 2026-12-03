@@ -370,7 +370,7 @@ export class DesktopStore {
     },
     patchRuleSha256: (path, sha256) => {
       this.update((current) => {
-        const rules = current.catalogs.data.rules.map((rule) => rule.path === path ? { ...rule, sha256 } : rule);
+        const rules = current.catalogs.data.rules.map((rule) => rule.resolved_path === path ? { ...rule, sha256 } : rule);
         return rules.every((rule, index) => rule === current.catalogs.data.rules[index])
           ? current
           : this.withCatalogData(current, { ...current.catalogs.data, rules });

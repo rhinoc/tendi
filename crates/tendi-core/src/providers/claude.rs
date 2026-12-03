@@ -1138,27 +1138,26 @@ impl super::AgentProvider for ClaudeProvider {
         })
     }
 
+    fn global_rule_locations(&self, ctx: &ProviderContext) -> Vec<(&'static str, PathBuf)> {
+        ctx.home
+            .iter()
+            .map(|home| ("CLAUDE.md", home.join(".claude/CLAUDE.md")))
+            .collect()
+    }
+
     fn scan_rules(
         &self,
         ctx: &ProviderContext,
         rules_out: &mut Vec<RuleRecord>,
         warnings: &mut Vec<String>,
-        order: &mut usize,
     ) {
+        for (kind, path) in self.global_rule_locations(ctx) {
+            rules::add_rule_file(rules_out, warnings, self.kind(), kind, "global", path);
+        }
         if let Some(home) = &ctx.home {
-            rules::add_rule_file(
-                rules_out,
-                warnings,
-                order,
-                self.kind(),
-                "CLAUDE.md",
-                "global",
-                home.join(".claude/CLAUDE.md"),
-            );
             rules::add_rule_tree(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "claude-rule",
                 "global",
@@ -1172,7 +1171,6 @@ impl super::AgentProvider for ClaudeProvider {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "CLAUDE.md",
                 "project",
@@ -1181,7 +1179,6 @@ impl super::AgentProvider for ClaudeProvider {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 ".claude/CLAUDE.md",
                 "project",
@@ -1190,7 +1187,6 @@ impl super::AgentProvider for ClaudeProvider {
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "CLAUDE.local.md",
                 "local",
@@ -1199,7 +1195,6 @@ impl super::AgentProvider for ClaudeProvider {
             rules::add_rule_tree(
                 rules_out,
                 warnings,
-                order,
                 self.kind(),
                 "claude-rule",
                 "project",
@@ -1212,7 +1207,6 @@ impl super::AgentProvider for ClaudeProvider {
         rules::add_rule_file(
             rules_out,
             warnings,
-            order,
             self.kind(),
             "managed-CLAUDE.md",
             "managed",

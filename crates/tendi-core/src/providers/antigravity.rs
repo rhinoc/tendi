@@ -200,26 +200,40 @@ impl AgentProvider for AntigravityProvider {
         roots
     }
 
+    fn global_rule_locations(&self, ctx: &ProviderContext) -> Vec<(&'static str, PathBuf)> {
+        let Some(home) = &ctx.home else {
+            return Vec::new();
+        };
+        let preferred = home.join(CONFIG_HOME).join("AGENTS.md");
+        [home.join(CONFIG_HOME), home.join(".gemini")]
+            .into_iter()
+            .flat_map(|root| {
+                INSTRUCTION_FILES
+                    .iter()
+                    .map(move |&kind| (kind, root.join(kind)))
+            })
+            .filter(|(_, path)| path == &preferred || fs::symlink_metadata(path).is_ok())
+            .collect()
+    }
+
     fn scan_rules(
         &self,
         ctx: &ProviderContext,
         rules_out: &mut Vec<RuleRecord>,
         warnings: &mut Vec<String>,
-        order: &mut usize,
     ) {
         let mut scan_instructions = |root: &Path, scope| {
             for name in INSTRUCTION_FILES {
                 rules::add_rule_file(
                     rules_out,
                     warnings,
-                    order,
                     self.kind(),
                     name,
                     scope,
                     root.join(name),
                 );
             }
-            scan_modular_rules(&root.join("rules"), scope, rules_out, warnings, order);
+            scan_modular_rules(&root.join("rules"), scope, rules_out, warnings);
         };
         if let Some(home) = &ctx.home {
             scan_instructions(&home.join(CONFIG_HOME), "global");
@@ -242,7 +256,6 @@ impl AgentProvider for AntigravityProvider {
                 rules::add_rule_file(
                     rules_out,
                     warnings,
-                    order,
                     self.kind(),
                     name,
                     scope,
@@ -674,7 +687,6 @@ fn scan_modular_rules(
     scope: &str,
     rules_out: &mut Vec<RuleRecord>,
     warnings: &mut Vec<String>,
-    order: &mut usize,
 ) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
@@ -705,7 +717,6 @@ fn scan_modular_rules(
             rules::add_rule_file(
                 rules_out,
                 warnings,
-                order,
                 AgentKind::Antigravity,
                 "antigravity-rule",
                 scope,

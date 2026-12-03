@@ -54,13 +54,14 @@ fn scans_provider_declared_project_rules() {
     let project_rules = scan
         .rules
         .iter()
-        .filter(|rule| rule.path.starts_with(&root))
+        .filter(|rule| rule.sources[0].path.starts_with(&root))
         .map(|rule| {
             (
-                rule.agents.clone(),
-                rule.kind.as_str(),
-                rule.scope.as_str(),
-                rule.path
+                agents(rule),
+                rule.sources[0].kind.as_str(),
+                rule.sources[0].scope.as_str(),
+                rule.sources[0]
+                    .path
                     .strip_prefix(&root)
                     .unwrap()
                     .to_string_lossy()
@@ -155,7 +156,7 @@ fn scans_rules_from_additional_project_roots() {
     assert!(
         scan.rules
             .iter()
-            .any(|rule| rule.path == project_root.join("AGENTS.md")),
+            .any(|rule| rule.has_source(&project_root.join("AGENTS.md"))),
         "rules: {:#?}",
         scan.rules
     );
@@ -181,12 +182,12 @@ fn scans_same_rule_once_with_all_applicable_agents() {
     let project_rules = scan
         .rules
         .iter()
-        .filter(|rule| rule.path == project.join("AGENTS.md"))
+        .filter(|rule| rule.has_source(&project.join("AGENTS.md")))
         .collect::<Vec<_>>();
 
     assert_eq!(project_rules.len(), 1);
     assert_eq!(
-        project_rules[0].agents,
+        agents(project_rules[0]),
         vec![AgentKind::Codex, AgentKind::Cursor, AgentKind::Antigravity]
     );
 
@@ -212,8 +213,8 @@ fn deletes_only_scanned_rules() {
     let rule_path = scan
         .rules
         .iter()
-        .find(|rule| rule.path == rule_path)
-        .map(|rule| rule.path.clone())
+        .find(|rule| rule.has_source(&rule_path))
+        .map(|rule| rule.sources[0].path.clone())
         .expect("rule should be scanned");
     super::delete_rule_files_for_project_roots(&project, std::slice::from_ref(&rule_path), &[])
         .expect("known rule should be deleted");
@@ -224,4 +225,76 @@ fn deletes_only_scanned_rules() {
     );
 
     let _ = fs::remove_dir_all(root);
+}
+
+fn agents(rule: &super::RuleRecord) -> Vec<AgentKind> {
+    rule.sources
+        .iter()
+        .map(|source| source.agent)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn merges_linked_rules_and_keeps_their_sources_for_edit_and_delete() {
+    let root = std::env::temp_dir().join(format!(
+        "tendi-rules-links-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(root.join(".git")).unwrap();
+    let project = root.canonicalize().unwrap();
+    let target = project.join("AGENTS.md");
+    let alias = project.join("GEMINI.md");
+    let separate = project.join("CLAUDE.md");
+    fs::write(&target, "shared rules").unwrap();
+    fs::write(&separate, "shared rules").unwrap();
+    std::os::unix::fs::symlink("AGENTS.md", &alias).unwrap();
+
+    let scan = scan_rules(&project).unwrap();
+    let shared = scan
+        .rules
+        .iter()
+        .find(|rule| rule.resolved_path == target)
+        .unwrap();
+    assert_eq!(
+        scan.rules
+            .iter()
+            .filter(|rule| rule.has_source(&alias))
+            .count(),
+        1
+    );
+    assert!(
+        shared
+            .sources
+            .iter()
+            .any(|source| source.path == target && source.agent == AgentKind::Codex)
+    );
+    assert!(
+        shared
+            .sources
+            .iter()
+            .any(|source| source.path == alias && source.agent == AgentKind::Antigravity)
+    );
+    assert!(scan.rules.iter().any(|rule| rule.resolved_path == separate));
+
+    super::save_rule_file(&project, &alias, &shared.sha256, "updated").unwrap();
+    assert!(fs::symlink_metadata(&alias).unwrap().is_symlink());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "updated");
+
+    super::delete_rule_files_for_project_roots(&project, &[alias.clone()], &[]).unwrap();
+    assert!(!alias.exists());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "updated");
+    let scan = scan_rules(&project).unwrap();
+    assert!(
+        scan.rules
+            .iter()
+            .any(|rule| rule.has_source(&target) && !rule.has_source(&alias))
+    );
+    fs::remove_dir_all(root).unwrap();
 }

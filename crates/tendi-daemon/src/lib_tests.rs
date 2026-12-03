@@ -487,24 +487,37 @@ fn external_rule_edit_refreshes_the_rules_projection() {
     let root = temp_workspace();
     let directory = root.join(".cursor/rules");
     fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("external.mdc");
+    let entry = directory.join("external.mdc");
+    #[cfg(unix)]
+    let path = {
+        let target = root.join("target.md");
+        std::os::unix::fs::symlink(&target, &entry).unwrap();
+        target
+    };
+    #[cfg(not(unix))]
+    let path = entry.clone();
     fs::write(&path, "before\n").unwrap();
+    let resolved = path.canonicalize().unwrap();
     let daemon = test_daemon(root.clone());
     let original_sha = daemon
         .rules_projection()
         .unwrap()
         .rules
         .into_iter()
-        .find(|rule| rule.path == path)
+        .find(|rule| rule.resolved_path == resolved)
         .expect("test rule is discovered")
         .sha256;
-    daemon.rules_list().unwrap();
+    daemon.rules_list_grouped().unwrap();
     {
         let watcher = daemon.state.rule_runtime.watcher.lock().unwrap();
+        assert!(watcher.watched_files.contains(&resolved));
         assert!(
-            watcher
-                .watched_files
-                .contains(&path.canonicalize().unwrap())
+            watcher.watched_files.contains(
+                &directory
+                    .canonicalize()
+                    .unwrap()
+                    .join(entry.file_name().unwrap())
+            )
         );
         assert!(
             watcher
@@ -536,10 +549,10 @@ fn external_rule_edit_refreshes_the_rules_projection() {
         "external rule edit should refresh its projection; errors: {projection_errors:?}"
     );
     let updated_sha = daemon
-        .rules_list()
+        .rules_list_grouped()
         .unwrap()
         .into_iter()
-        .find(|rule| rule.path == path)
+        .find(|rule| Path::new(&rule.resolved_path) == resolved)
         .expect("updated rule remains discoverable")
         .sha256;
     assert_ne!(updated_sha, original_sha);
@@ -656,7 +669,7 @@ fn projection_domain_for_method(method: &str) -> Option<&'static str> {
     match method {
         "agents_list" => Some("agents"),
         "skills_list" => Some("skills"),
-        "rules_list" => Some("rules"),
+        "rules_list" | "rules_list_grouped" => Some("rules"),
         "hooks_list" => Some("hooks"),
         "mcp_list" => Some("mcp"),
         _ => None,
@@ -1609,30 +1622,84 @@ fn skill_delete_many_refreshes_stale_projection_before_mutation() {
 #[test]
 fn rule_file_delete_many_refreshes_the_projection() {
     let _test_lock = TEST_LOCK.lock().unwrap();
-    let root = temp_workspace();
+    let root = temp_workspace().canonicalize().unwrap();
     let rule_path = root.join("AGENTS.md");
     fs::write(&rule_path, "delete me").expect("write rule");
+    #[cfg(unix)]
+    let delete_path = {
+        let alias = root.join("GEMINI.md");
+        std::os::unix::fs::symlink(&rule_path, &alias).unwrap();
+        alias
+    };
+    #[cfg(not(unix))]
+    let delete_path = rule_path.clone();
     let daemon = test_daemon(root.clone());
+    daemon.rules_projection().unwrap();
 
-    let _listed = run_method_ok(&daemon, "rules_list", json!({}));
+    let listed = run_method_ok(&daemon, "rules_list_grouped", json!({}));
+    let record = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|rule| rule["resolved_path"] == json!(rule_path))
+        .unwrap();
+    assert!(
+        record["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|source| source["path"] == json!(delete_path))
+    );
+    let legacy = run_method_ok(&daemon, "rules_list", json!({}));
+    let legacy_rows = legacy.as_array().unwrap();
+    for path in [&rule_path, &delete_path] {
+        let mut rows = legacy_rows.iter().filter(|row| row["path"] == json!(path));
+        let row = rows
+            .next()
+            .expect("legacy rule list contains each source path");
+        assert!(rows.next().is_none());
+        assert!(row["agents"].is_array());
+        assert!(row["order"].is_u64());
+        assert_eq!(row["sha256"], record["sha256"]);
+        assert!(row.get("sources").is_none());
+    }
+
     let response = run_method_ok(
         &daemon,
         "rule_file_delete_many",
-        json!({ "paths": [rule_path] }),
+        json!({ "paths": [delete_path] }),
     );
+    assert!(!delete_path.exists());
+    assert_eq!(response["deleted"], json!([delete_path]));
 
-    assert!(!rule_path.exists());
-    let rule_path_text = rule_path.to_string_lossy();
-    assert_eq!(response["deleted"], json!([rule_path_text.as_ref()]));
-    let listed_after = run_method_ok(&daemon, "rules_list", json!({}));
+    let legacy_after = run_method_ok(&daemon, "rules_list", json!({}));
     assert!(
-        !listed_after
+        legacy_after
             .as_array()
-            .expect("rules response should be an array")
+            .unwrap()
             .iter()
-            .any(|rule| rule["path"].as_str() == Some(rule_path_text.as_ref()))
+            .all(|row| row["path"] != json!(delete_path))
     );
-    let _ = fs::remove_dir_all(root);
+    let listed_after = run_method_ok(&daemon, "rules_list_grouped", json!({}));
+    let remaining = listed_after.as_array().unwrap();
+    assert!(remaining.iter().all(|rule| {
+        rule["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|source| source["path"] != json!(delete_path))
+    }));
+    #[cfg(unix)]
+    {
+        assert!(rule_path.exists());
+        assert!(
+            remaining
+                .iter()
+                .any(|rule| rule["resolved_path"] == json!(rule_path))
+        );
+    }
+    daemon.shutdown();
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -3023,25 +3090,26 @@ fn antigravity_project_config_round_trips_through_the_runtime() {
     let shared = rule_scan
         .rules
         .iter()
-        .filter(|rule| rule.path == root.join("AGENTS.md"))
+        .filter(|rule| rule.has_source(&root.join("AGENTS.md")))
         .collect::<Vec<_>>();
     assert_eq!(shared.len(), 1);
     assert!(
         shared[0]
-            .agents
-            .contains(&tendi_core::AgentKind::Antigravity)
+            .sources
+            .iter()
+            .any(|source| source.agent == tendi_core::AgentKind::Antigravity)
     );
     assert!(
         rule_scan
             .rules
             .iter()
-            .any(|rule| rule.path == rules_path.join("style.md"))
+            .any(|rule| rule.has_source(&rules_path.join("style.md")))
     );
     assert!(
         !rule_scan
             .rules
             .iter()
-            .any(|rule| rule.path == rules_path.join("ignored.md"))
+            .any(|rule| rule.has_source(&rules_path.join("ignored.md")))
     );
 
     daemon.mcp_projection().unwrap();

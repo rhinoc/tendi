@@ -5,7 +5,7 @@ pub use serde_json::Value;
 pub const PROTOCOL_VERSION: u64 = 2;
 pub const SCHEMA_VERSION: u64 = 1;
 pub const RUNTIME_CONTRACT_FINGERPRINT: &str =
-    "327402b969c91376a238ead680c747fe7ac0a3331e19a6d885f62829c4705a2e";
+    "10916582dbba14b240c4d4d1470b97c68ec12b16f7b294af71920e5f16d1c7d7";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -720,6 +720,32 @@ pub struct BundledSkillInstallRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overwrite: Option<bool>,
 }
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuleLocationsGetRequest {
+    pub resolved_path: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuleLocationsUpdateRequest {
+    pub resolved_path: String,
+    pub add_paths: StringList,
+    pub remove_paths: StringList,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RuleLocationState {
+    #[serde(rename = "current")]
+    Current,
+    #[serde(rename = "available")]
+    Available,
+    #[serde(rename = "occupied")]
+    Occupied,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuleLocation {
+    pub path: String,
+    pub agent: AgentKind,
+    pub state: RuleLocationState,
+}
+pub type RuleLocationList = Vec<RuleLocation>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuleFileReadRequest {
     pub path: String,
@@ -1834,6 +1860,20 @@ pub struct RuleRecord {
 }
 pub type RuleRecordList = Vec<RuleRecord>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RuleSource {
+    pub agent: AgentKind,
+    pub kind: String,
+    pub scope: String,
+    pub path: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GroupedRuleRecord {
+    pub resolved_path: String,
+    pub sources: Vec<RuleSource>,
+    pub sha256: String,
+}
+pub type GroupedRuleRecordList = Vec<GroupedRuleRecord>;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HookRecord {
     pub id: String,
     pub agent: AgentKind,
@@ -2679,6 +2719,10 @@ pub type ConfigProfileCreateResponse = AgentConfigFile;
 pub type ConfigProfileSetResponse = AppSettings;
 pub type RulesListRequest = EmptyRequest;
 pub type RulesListResponse = RuleRecordList;
+pub type RulesListGroupedRequest = EmptyRequest;
+pub type RulesListGroupedResponse = GroupedRuleRecordList;
+pub type RuleLocationsGetResponse = RuleLocationList;
+pub type RuleLocationsUpdateResponse = GroupedRuleRecord;
 pub type RuleFileReadResponse = RuleFileContentResponse;
 pub type RuleFileSaveResponse = RuleFileWriteResponse;
 
@@ -2831,6 +2875,12 @@ pub enum CommandRequest {
     ConfigProfileSet(ConfigProfileSetRequest),
     #[serde(rename = "rules_list")]
     RulesList(RulesListRequest),
+    #[serde(rename = "rules_list_grouped")]
+    RulesListGrouped(RulesListGroupedRequest),
+    #[serde(rename = "rule_locations_get")]
+    RuleLocationsGet(RuleLocationsGetRequest),
+    #[serde(rename = "rule_locations_update")]
+    RuleLocationsUpdate(RuleLocationsUpdateRequest),
     #[serde(rename = "rule_file_read")]
     RuleFileRead(RuleFileReadRequest),
     #[serde(rename = "rule_file_save")]
@@ -3051,6 +3101,12 @@ pub enum CommandResult {
     ConfigProfileSet(ConfigProfileSetResponse),
     #[serde(rename = "rules_list")]
     RulesList(RulesListResponse),
+    #[serde(rename = "rules_list_grouped")]
+    RulesListGrouped(RulesListGroupedResponse),
+    #[serde(rename = "rule_locations_get")]
+    RuleLocationsGet(RuleLocationsGetResponse),
+    #[serde(rename = "rule_locations_update")]
+    RuleLocationsUpdate(RuleLocationsUpdateResponse),
     #[serde(rename = "rule_file_read")]
     RuleFileRead(RuleFileReadResponse),
     #[serde(rename = "rule_file_save")]
@@ -3231,6 +3287,9 @@ pub enum CommandName {
     ConfigProfileCreate,
     ConfigProfileSet,
     RulesList,
+    RulesListGrouped,
+    RuleLocationsGet,
+    RuleLocationsUpdate,
     RuleFileRead,
     RuleFileSave,
     RuleFileDeleteMany,
@@ -3343,6 +3402,9 @@ impl CommandName {
             "config_profile_create" => Some(Self::ConfigProfileCreate),
             "config_profile_set" => Some(Self::ConfigProfileSet),
             "rules_list" => Some(Self::RulesList),
+            "rules_list_grouped" => Some(Self::RulesListGrouped),
+            "rule_locations_get" => Some(Self::RuleLocationsGet),
+            "rule_locations_update" => Some(Self::RuleLocationsUpdate),
             "rule_file_read" => Some(Self::RuleFileRead),
             "rule_file_save" => Some(Self::RuleFileSave),
             "rule_file_delete_many" => Some(Self::RuleFileDeleteMany),
@@ -3456,6 +3518,9 @@ impl CommandName {
             Self::ConfigProfileCreate => "config_profile_create",
             Self::ConfigProfileSet => "config_profile_set",
             Self::RulesList => "rules_list",
+            Self::RulesListGrouped => "rules_list_grouped",
+            Self::RuleLocationsGet => "rule_locations_get",
+            Self::RuleLocationsUpdate => "rule_locations_update",
             Self::RuleFileRead => "rule_file_read",
             Self::RuleFileSave => "rule_file_save",
             Self::RuleFileDeleteMany => "rule_file_delete_many",
@@ -3878,6 +3943,33 @@ pub fn command_metadata(name: &str) -> Option<CommandMetadata> {
             execution: Execution::Read,
             serialized_write: false,
             requires_params: false,
+            internal: false,
+            deprecated: false,
+        }),
+        "rules_list_grouped" => Some(CommandMetadata {
+            name: "rules_list_grouped",
+            owner: Owner::Daemon,
+            execution: Execution::Read,
+            serialized_write: false,
+            requires_params: false,
+            internal: false,
+            deprecated: false,
+        }),
+        "rule_locations_get" => Some(CommandMetadata {
+            name: "rule_locations_get",
+            owner: Owner::Daemon,
+            execution: Execution::Read,
+            serialized_write: false,
+            requires_params: true,
+            internal: false,
+            deprecated: false,
+        }),
+        "rule_locations_update" => Some(CommandMetadata {
+            name: "rule_locations_update",
+            owner: Owner::Daemon,
+            execution: Execution::Write,
+            serialized_write: true,
+            requires_params: true,
             internal: false,
             deprecated: false,
         }),
@@ -4614,6 +4706,14 @@ pub fn validate_request(name: &str, args: &Value) -> Result<(), String> {
             serde_json::from_value::<ConfigProfileSetRequest>(args.clone())
                 .map_err(|error| format!("request is invalid: {error}"))?;
         }
+        "rule_locations_get" => {
+            serde_json::from_value::<RuleLocationsGetRequest>(args.clone())
+                .map_err(|error| format!("request is invalid: {error}"))?;
+        }
+        "rule_locations_update" => {
+            serde_json::from_value::<RuleLocationsUpdateRequest>(args.clone())
+                .map_err(|error| format!("request is invalid: {error}"))?;
+        }
         "rule_file_read" => {
             serde_json::from_value::<RuleFileReadRequest>(args.clone())
                 .map_err(|error| format!("request is invalid: {error}"))?;
@@ -5118,6 +5218,21 @@ pub fn validate_result(name: &str, value: &Value) -> Result<(), String> {
         }
         "rules_list" => {
             serde_json::from_value::<RuleRecordList>(value.clone())
+                .map_err(|error| format!("result is invalid: {error}"))?;
+            Ok(())
+        }
+        "rules_list_grouped" => {
+            serde_json::from_value::<GroupedRuleRecordList>(value.clone())
+                .map_err(|error| format!("result is invalid: {error}"))?;
+            Ok(())
+        }
+        "rule_locations_get" => {
+            serde_json::from_value::<RuleLocationList>(value.clone())
+                .map_err(|error| format!("result is invalid: {error}"))?;
+            Ok(())
+        }
+        "rule_locations_update" => {
+            serde_json::from_value::<GroupedRuleRecord>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }

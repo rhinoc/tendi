@@ -15,6 +15,7 @@ pub(crate) use storage::migrations;
 pub mod coordination;
 pub mod projects;
 mod providers;
+pub mod rule_locations;
 pub mod rules;
 pub mod runtime_contract;
 pub mod session_ownership;
@@ -64,13 +65,26 @@ pub use storage::SessionSearchHit;
 pub use transcript::{TranscriptItem, TranscriptScan};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
-pub struct ScanReport {
+pub struct ScanReport<R = RuleScan> {
     pub agents: AgentScan,
     pub skills: SkillScan,
     pub sessions: SessionScan,
-    pub rules: RuleScan,
+    pub rules: R,
     pub hooks: HookScan,
     pub mcp: McpScan,
+}
+
+impl ScanReport {
+    pub fn into_legacy(self) -> ScanReport<rules::LegacyRuleScan> {
+        ScanReport {
+            agents: self.agents,
+            skills: self.skills,
+            sessions: self.sessions,
+            rules: self.rules.into_legacy(),
+            hooks: self.hooks,
+            mcp: self.mcp,
+        }
+    }
 }
 
 /// Prepare a workspace before runtime projections are scanned.

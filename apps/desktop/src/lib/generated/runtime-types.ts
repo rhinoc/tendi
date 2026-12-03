@@ -501,6 +501,21 @@ export type BundledSkillInstallRequest = {
   agent?: AgentKind;
   overwrite?: boolean;
 };
+export type RuleLocationsGetRequest = {
+  resolved_path: string;
+};
+export type RuleLocationsUpdateRequest = {
+  resolved_path: string;
+  add_paths: StringList;
+  remove_paths: StringList;
+};
+export type RuleLocationState = "current" | "available" | "occupied";
+export type RuleLocation = {
+  path: string;
+  agent: AgentKind;
+  state: RuleLocationState;
+};
+export type RuleLocationList = RuleLocation[];
 export type RuleFileReadRequest = {
   path: string;
 };
@@ -1161,6 +1176,18 @@ export type RuleRecord = {
   sha256: string;
 };
 export type RuleRecordList = RuleRecord[];
+export type RuleSource = {
+  agent: AgentKind;
+  kind: string;
+  scope: string;
+  path: string;
+};
+export type GroupedRuleRecord = {
+  resolved_path: string;
+  sources: RuleSource[];
+  sha256: string;
+};
+export type GroupedRuleRecordList = GroupedRuleRecord[];
 export type HookRecord = {
   id: string;
   agent: AgentKind;
@@ -1555,7 +1582,7 @@ export type JsonRpcError = { code: number; message: string; data?: JsonRpcErrorD
 export type JsonRpcResponse = { jsonrpc: "2.0"; id: JsonRpcId; result?: JsonValue; error?: JsonRpcError };
 export type RuntimeEventEnvelope = { id: number; event: string; payload: JsonValue; scopeKey?: string; domain?: string; operationId?: string; baseRevision?: number; revision?: number; sourceVersion?: string | null };
 
-export type CommandName = "scan" | "agents_list" | "bundled_skill_status" | "bundled_skill_install" | "bundled_skill_remove" | "bundled_skill_prompt_dismiss" | "skills_list" | "skills_refresh" | "sessions_snapshot" | "sessions_ownership_snapshot" | "sessions_list" | "sessions_scan_start" | "sessions_search" | "analytics_overview" | "analytics_revision" | "session_skill_index_status" | "session_skill_index_run" | "session_skill_links" | "skill_session_links" | "settings_get" | "settings_save" | "assistant_ask" | "assistant_cancel" | "assistant_chat_sessions" | "tokenizer_count" | "session_projects_list" | "project_scan_scopes_list" | "project_scan_scopes_save" | "projects_list" | "projects_scan" | "terminal_apps_list" | "agent_configs_list" | "agent_config_watch" | "agent_config_read" | "agent_config_save" | "agent_configs_delete_many" | "config_profile_create" | "config_profile_set" | "rules_list" | "rule_file_read" | "rule_file_save" | "rule_file_delete_many" | "hooks_list" | "hook_delete" | "hook_delete_many" | "hook_set_enabled" | "hook_set_enabled_many" | "hook_review" | "hook_source_read" | "mcp_list" | "mcp_probe" | "mcp_set_enabled" | "mcp_set_enabled_many" | "prompts_list" | "prompt_save" | "prompts_delete_many" | "session_set_archived" | "session_release_held" | "session_transcript" | "session_transcript_locator" | "session_transcript_search" | "skills_targets" | "skills_backup_status" | "skills_backup_configure" | "skills_backup_sync" | "skills_backup_now" | "skills_backup_versions" | "skills_backup_pull" | "skills_backup_restore" | "skills_backup_adopt" | "skills_backup_adopt_many" | "skills_backup_disconnect" | "skills_create" | "skills_add" | "skills_add_preview_read" | "skills_distribute" | "skills_remove_locations" | "skills_set" | "skills_wrap" | "skills_updates" | "skills_updates_cancel" | "skills_update" | "skills_update_many" | "skills_delete_many" | "skills_marketplace_search" | "skill_files" | "skill_file_read" | "skill_file_save" | "skill_file_create" | "skill_folder_create" | "skill_path_rename" | "skill_path_delete" | "app_icon_set" | "database_storage_status" | "database_reset" | "cli_status" | "cli_install" | "cli_remove" | "terminal_app_test" | "editor_app_test" | "session_resume_target" | "session_resume_in_terminal" | "open_in_editor" | "reveal_in_finder" | "logs_export" | "open_url" | "check_for_updates" | "install_update";
+export type CommandName = "scan" | "agents_list" | "bundled_skill_status" | "bundled_skill_install" | "bundled_skill_remove" | "bundled_skill_prompt_dismiss" | "skills_list" | "skills_refresh" | "sessions_snapshot" | "sessions_ownership_snapshot" | "sessions_list" | "sessions_scan_start" | "sessions_search" | "analytics_overview" | "analytics_revision" | "session_skill_index_status" | "session_skill_index_run" | "session_skill_links" | "skill_session_links" | "settings_get" | "settings_save" | "assistant_ask" | "assistant_cancel" | "assistant_chat_sessions" | "tokenizer_count" | "session_projects_list" | "project_scan_scopes_list" | "project_scan_scopes_save" | "projects_list" | "projects_scan" | "terminal_apps_list" | "agent_configs_list" | "agent_config_watch" | "agent_config_read" | "agent_config_save" | "agent_configs_delete_many" | "config_profile_create" | "config_profile_set" | "rules_list" | "rules_list_grouped" | "rule_locations_get" | "rule_locations_update" | "rule_file_read" | "rule_file_save" | "rule_file_delete_many" | "hooks_list" | "hook_delete" | "hook_delete_many" | "hook_set_enabled" | "hook_set_enabled_many" | "hook_review" | "hook_source_read" | "mcp_list" | "mcp_probe" | "mcp_set_enabled" | "mcp_set_enabled_many" | "prompts_list" | "prompt_save" | "prompts_delete_many" | "session_set_archived" | "session_release_held" | "session_transcript" | "session_transcript_locator" | "session_transcript_search" | "skills_targets" | "skills_backup_status" | "skills_backup_configure" | "skills_backup_sync" | "skills_backup_now" | "skills_backup_versions" | "skills_backup_pull" | "skills_backup_restore" | "skills_backup_adopt" | "skills_backup_adopt_many" | "skills_backup_disconnect" | "skills_create" | "skills_add" | "skills_add_preview_read" | "skills_distribute" | "skills_remove_locations" | "skills_set" | "skills_wrap" | "skills_updates" | "skills_updates_cancel" | "skills_update" | "skills_update_many" | "skills_delete_many" | "skills_marketplace_search" | "skill_files" | "skill_file_read" | "skill_file_save" | "skill_file_create" | "skill_folder_create" | "skill_path_rename" | "skill_path_delete" | "app_icon_set" | "database_storage_status" | "database_reset" | "cli_status" | "cli_install" | "cli_remove" | "terminal_app_test" | "editor_app_test" | "session_resume_target" | "session_resume_in_terminal" | "open_in_editor" | "reveal_in_finder" | "logs_export" | "open_url" | "check_for_updates" | "install_update";
 export const TauriCommand = {
   Scan: "scan",
   AgentsList: "agents_list",
@@ -1596,6 +1623,9 @@ export const TauriCommand = {
   ConfigProfileCreate: "config_profile_create",
   ConfigProfileSet: "config_profile_set",
   RulesList: "rules_list",
+  RulesListGrouped: "rules_list_grouped",
+  RuleLocationsGet: "rule_locations_get",
+  RuleLocationsUpdate: "rule_locations_update",
   RuleFileRead: "rule_file_read",
   RuleFileSave: "rule_file_save",
   RuleFileDeleteMany: "rule_file_delete_many",
@@ -1731,6 +1761,10 @@ export type ConfigProfileCreateResponse = AgentConfigFile;
 export type ConfigProfileSetResponse = AppSettings;
 export type RulesListRequest = EmptyRequest;
 export type RulesListResponse = RuleRecordList;
+export type RulesListGroupedRequest = EmptyRequest;
+export type RulesListGroupedResponse = GroupedRuleRecordList;
+export type RuleLocationsGetResponse = RuleLocationList;
+export type RuleLocationsUpdateResponse = GroupedRuleRecord;
 export type RuleFileReadResponse = RuleFileContentResponse;
 export type RuleFileSaveResponse = RuleFileWriteResponse;
 
@@ -1852,6 +1886,9 @@ export type RuntimeRequests = {
   "config_profile_create": ConfigProfileCreateRequest;
   "config_profile_set": ConfigProfileSetRequest;
   "rules_list": RulesListRequest;
+  "rules_list_grouped": RulesListGroupedRequest;
+  "rule_locations_get": RuleLocationsGetRequest;
+  "rule_locations_update": RuleLocationsUpdateRequest;
   "rule_file_read": RuleFileReadRequest;
   "rule_file_save": RuleFileSaveRequest;
   "rule_file_delete_many": RuleFileDeleteManyRequest;
@@ -1962,6 +1999,9 @@ export type RuntimeResponses = {
   "config_profile_create": ConfigProfileCreateResponse;
   "config_profile_set": ConfigProfileSetResponse;
   "rules_list": RulesListResponse;
+  "rules_list_grouped": RulesListGroupedResponse;
+  "rule_locations_get": RuleLocationsGetResponse;
+  "rule_locations_update": RuleLocationsUpdateResponse;
   "rule_file_read": RuleFileReadResponse;
   "rule_file_save": RuleFileSaveResponse;
   "rule_file_delete_many": RuleFileDeleteManyResponse;
@@ -2074,6 +2114,9 @@ export const COMMAND_METADATA = {
   "config_profile_create": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "write", serializedWrite: true, internal: false, deprecated: false },
   "config_profile_set": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "write", serializedWrite: true, internal: false, deprecated: false },
   "rules_list": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "read", serializedWrite: false, internal: false, deprecated: false },
+  "rules_list_grouped": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "read", serializedWrite: false, internal: false, deprecated: false },
+  "rule_locations_get": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "read", serializedWrite: false, internal: false, deprecated: false },
+  "rule_locations_update": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "write", serializedWrite: true, internal: false, deprecated: false },
   "rule_file_read": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "read", serializedWrite: false, internal: false, deprecated: false },
   "rule_file_save": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "write", serializedWrite: true, internal: false, deprecated: false },
   "rule_file_delete_many": { owner: "daemon", wire: "jsonrpc", clients: ["desktop"], execution: "write", serializedWrite: true, internal: false, deprecated: false },
@@ -2153,5 +2196,5 @@ export function isDesktopCommand(command: string): command is CommandName {
 }
 export const PROTOCOL_VERSION = 2;
 export const SCHEMA_VERSION = 1;
-export const RUNTIME_CONTRACT_FINGERPRINT = "327402b969c91376a238ead680c747fe7ac0a3331e19a6d885f62829c4705a2e";
+export const RUNTIME_CONTRACT_FINGERPRINT = "10916582dbba14b240c4d4d1470b97c68ec12b16f7b294af71920e5f16d1c7d7";
 export const RUNTIME_ERROR_CODES = {"INVALID_REQUEST":-32600,"METHOD_NOT_FOUND":-32601,"INVALID_PARAMS":-32602,"INVALID_ARGUMENT":-32602,"INTERNAL":-32603,"CORE_ERROR":-32603,"CONFLICT":-32002,"UNAUTHORIZED":-32003,"UNSUPPORTED_TRANSPORT":-32004,"CONTRACT_VIOLATION":-32005,"DAEMON_ERROR":-32001} as const;

@@ -143,6 +143,12 @@
   background: var(--inset-fill);
 }
 
+.deleteConfirmationChoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .deleteConfirmationNames span {
   overflow: hidden;
   color: var(--text);

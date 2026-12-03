@@ -50,6 +50,9 @@
     { "name": "config_profile_create", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/ConfigProfileCreateRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/AgentConfigFile" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write", "typedHandler": true } },
     { "name": "config_profile_set", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/ConfigProfileSetRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/AppSettings" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write", "typedHandler": true } },
     { "name": "rules_list", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/RuleRecordList" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read", "typedHandler": true } },
+    { "name": "rules_list_grouped", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/GroupedRuleRecordList" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read", "typedHandler": true } },
+    { "name": "rule_locations_get", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/RuleLocationsGetRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/RuleLocationList" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read" } },
+    { "name": "rule_locations_update", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/RuleLocationsUpdateRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/GroupedRuleRecord" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
     { "name": "rule_file_read", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/RuleFileReadRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/RuleFileContentResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read" } },
     { "name": "rule_file_save", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/RuleFileSaveRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/RuleFileWriteResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
     { "name": "rule_file_delete_many", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/RuleFileDeleteManyRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/RuleFileDeleteManyResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
@@ -693,6 +696,37 @@
         "type": "object",
         "properties": { "agent": { "$ref": "#/components/schemas/AgentKind" }, "overwrite": { "type": "boolean" } },
         "additionalProperties": false
+      },
+      "RuleLocationsGetRequest": {
+        "type": "object",
+        "properties": { "resolved_path": { "type": "string", "minLength": 1 } },
+        "required": ["resolved_path"],
+        "additionalProperties": false
+      },
+      "RuleLocationsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "resolved_path": { "type": "string", "minLength": 1 },
+          "add_paths": { "$ref": "#/components/schemas/StringList" },
+          "remove_paths": { "$ref": "#/components/schemas/StringList" }
+        },
+        "required": ["resolved_path", "add_paths", "remove_paths"],
+        "additionalProperties": false
+      },
+      "RuleLocationState": { "type": "string", "enum": ["current", "available", "occupied"] },
+      "RuleLocation": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string" },
+          "agent": { "$ref": "#/components/schemas/AgentKind" },
+          "state": { "$ref": "#/components/schemas/RuleLocationState" }
+        },
+        "required": ["path", "agent", "state"],
+        "additionalProperties": false
+      },
+      "RuleLocationList": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/RuleLocation" }
       },
       "RuleFileReadRequest": {
         "type": "object",
@@ -1790,6 +1824,31 @@
       "RuleRecordList": {
         "type": "array",
         "items": { "$ref": "#/components/schemas/RuleRecord" }
+      },
+      "RuleSource": {
+        "type": "object",
+        "properties": {
+          "agent": { "$ref": "#/components/schemas/AgentKind" },
+          "kind": { "type": "string" },
+          "scope": { "type": "string" },
+          "path": { "type": "string" }
+        },
+        "required": ["agent", "kind", "scope", "path"],
+        "additionalProperties": false
+      },
+      "GroupedRuleRecord": {
+        "type": "object",
+        "properties": {
+          "resolved_path": { "type": "string" },
+          "sources": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/RuleSource" } },
+          "sha256": { "type": "string" }
+        },
+        "required": ["resolved_path", "sources", "sha256"],
+        "additionalProperties": false
+      },
+      "GroupedRuleRecordList": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/GroupedRuleRecord" }
       },
       "HookRecord": {
         "type": "object",

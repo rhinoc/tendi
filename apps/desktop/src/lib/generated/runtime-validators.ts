@@ -2285,6 +2285,74 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
     },
     "additionalProperties": false
   },
+  "RuleLocationsGetRequest": {
+    "type": "object",
+    "properties": {
+      "resolved_path": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "resolved_path"
+    ],
+    "additionalProperties": false
+  },
+  "RuleLocationsUpdateRequest": {
+    "type": "object",
+    "properties": {
+      "resolved_path": {
+        "type": "string",
+        "minLength": 1
+      },
+      "add_paths": {
+        "$ref": "#/components/schemas/StringList"
+      },
+      "remove_paths": {
+        "$ref": "#/components/schemas/StringList"
+      }
+    },
+    "required": [
+      "resolved_path",
+      "add_paths",
+      "remove_paths"
+    ],
+    "additionalProperties": false
+  },
+  "RuleLocationState": {
+    "type": "string",
+    "enum": [
+      "current",
+      "available",
+      "occupied"
+    ]
+  },
+  "RuleLocation": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string"
+      },
+      "agent": {
+        "$ref": "#/components/schemas/AgentKind"
+      },
+      "state": {
+        "$ref": "#/components/schemas/RuleLocationState"
+      }
+    },
+    "required": [
+      "path",
+      "agent",
+      "state"
+    ],
+    "additionalProperties": false
+  },
+  "RuleLocationList": {
+    "type": "array",
+    "items": {
+      "$ref": "#/components/schemas/RuleLocation"
+    }
+  },
   "RuleFileReadRequest": {
     "type": "object",
     "properties": {
@@ -5503,6 +5571,60 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
       "$ref": "#/components/schemas/RuleRecord"
     }
   },
+  "RuleSource": {
+    "type": "object",
+    "properties": {
+      "agent": {
+        "$ref": "#/components/schemas/AgentKind"
+      },
+      "kind": {
+        "type": "string"
+      },
+      "scope": {
+        "type": "string"
+      },
+      "path": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "agent",
+      "kind",
+      "scope",
+      "path"
+    ],
+    "additionalProperties": false
+  },
+  "GroupedRuleRecord": {
+    "type": "object",
+    "properties": {
+      "resolved_path": {
+        "type": "string"
+      },
+      "sources": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/components/schemas/RuleSource"
+        }
+      },
+      "sha256": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "resolved_path",
+      "sources",
+      "sha256"
+    ],
+    "additionalProperties": false
+  },
+  "GroupedRuleRecordList": {
+    "type": "array",
+    "items": {
+      "$ref": "#/components/schemas/GroupedRuleRecord"
+    }
+  },
   "HookRecord": {
     "type": "object",
     "properties": {
@@ -7538,6 +7660,9 @@ const REQUEST_SCHEMAS: Record<CommandName, string> = {
   "config_profile_create": "ConfigProfileCreateRequest",
   "config_profile_set": "ConfigProfileSetRequest",
   "rules_list": "EmptyRequest",
+  "rules_list_grouped": "EmptyRequest",
+  "rule_locations_get": "RuleLocationsGetRequest",
+  "rule_locations_update": "RuleLocationsUpdateRequest",
   "rule_file_read": "RuleFileReadRequest",
   "rule_file_save": "RuleFileSaveRequest",
   "rule_file_delete_many": "RuleFileDeleteManyRequest",
@@ -7648,6 +7773,9 @@ const RESULT_SCHEMAS: Record<CommandName, string> = {
   "config_profile_create": "AgentConfigFile",
   "config_profile_set": "AppSettings",
   "rules_list": "RuleRecordList",
+  "rules_list_grouped": "GroupedRuleRecordList",
+  "rule_locations_get": "RuleLocationList",
+  "rule_locations_update": "GroupedRuleRecord",
   "rule_file_read": "RuleFileContentResponse",
   "rule_file_save": "RuleFileWriteResponse",
   "rule_file_delete_many": "RuleFileDeleteManyResponse",

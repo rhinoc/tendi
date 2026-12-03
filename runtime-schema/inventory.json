@@ -3,7 +3,7 @@
   "openrpc": "1.3.2",
   "protocolVersion": 2,
   "schemaVersion": 1,
-  "contractFingerprint": "327402b969c91376a238ead680c747fe7ac0a3331e19a6d885f62829c4705a2e",
+  "contractFingerprint": "10916582dbba14b240c4d4d1470b97c68ec12b16f7b294af71920e5f16d1c7d7",
   "methods": [
     {
       "name": "scan",
@@ -360,6 +360,33 @@
         "desktop"
       ],
       "execution": "read"
+    },
+    {
+      "name": "rules_list_grouped",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop"
+      ],
+      "execution": "read"
+    },
+    {
+      "name": "rule_locations_get",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop"
+      ],
+      "execution": "read"
+    },
+    {
+      "name": "rule_locations_update",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop"
+      ],
+      "execution": "write"
     },
     {
       "name": "rule_file_read",
@@ -1121,7 +1148,10 @@
       "rule_file_delete_many",
       "rule_file_read",
       "rule_file_save",
+      "rule_locations_get",
+      "rule_locations_update",
       "rules_list",
+      "rules_list_grouped",
       "scan",
       "session_projects_list",
       "session_release_held",
@@ -1273,7 +1303,9 @@
       "rule_file_delete_many",
       "rule_file_read",
       "rule_file_save",
-      "rules_list",
+      "rule_locations_get",
+      "rule_locations_update",
+      "rules_list_grouped",
       "session_projects_list",
       "session_release_held",
       "session_resume_in_terminal",

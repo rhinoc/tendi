@@ -219,14 +219,13 @@ fn scans_model_instructions_file_declared_by_codex_config() {
     };
     let mut rules = Vec::new();
     let mut warnings = Vec::new();
-    let mut order = 0;
-    CodexProvider.scan_rules(&context, &mut rules, &mut warnings, &mut order);
+    CodexProvider.scan_rules(&context, &mut rules, &mut warnings);
 
     assert!(warnings.is_empty(), "warnings: {warnings:#?}");
     assert_eq!(rules.len(), 1);
-    assert_eq!(rules[0].kind, "model-instructions-file");
-    assert_eq!(rules[0].scope, "global");
-    assert_eq!(rules[0].path, instructions);
+    assert_eq!(rules[0].sources[0].kind, "model-instructions-file");
+    assert_eq!(rules[0].sources[0].scope, "global");
+    assert_eq!(rules[0].sources[0].path, instructions);
 
     let _ = fs::remove_dir_all(root);
 }

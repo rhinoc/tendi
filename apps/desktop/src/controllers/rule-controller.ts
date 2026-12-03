@@ -1,4 +1,4 @@
-import { ruleKey, ruleSearchText, RuleScope, type RuleRecord } from "../lib/rules.ts";
+import { ruleKey, ruleSearchText, type RuleRecord } from "../lib/rules.ts";
 
 export type RuleListItem = { key: string; rule: RuleRecord };
 export type RuleTableItem = RuleListItem & { id: string };
@@ -40,7 +40,7 @@ function normalizeSkillName(value: string): string {
 
 function preferReferencedSkill<T extends ReferencedSkill>(matches: T[], rule: RuleRecord): T | undefined {
   if (matches.length === 1) return matches[0];
-  if (rule.scope === RuleScope.Project) {
+  if (rule.sources.some((source) => source.scope === "project")) {
     const projectMatches = matches.filter((skill) =>
       (skill.paths ?? []).some((path) => path.scope === "project"),
     );

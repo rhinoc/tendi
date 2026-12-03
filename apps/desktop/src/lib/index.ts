@@ -208,11 +208,11 @@ export {
   ruleTitle,
   ruleKey,
   ruleSearchText,
-  ruleSortValue,
-  compareRules,
-  RuleScope,
+  ruleKinds,
+  ruleScopes,
+  ruleSourcePaths,
 } from "./rules.ts";
-export type { RuleRecord, RuleRow } from "./rules.ts";
+export type { RuleRecord } from "./rules.ts";
 
 
 export {
