@@ -28,7 +28,11 @@ import type {
   SkillFileMutationResponse as GeneratedSkillFileMutationResponse,
   SkillsAddRequest as GeneratedSkillsAddRequest,
   SkillsCreateRequest,
-  SkillsBackupRestoreRequest as GeneratedSkillsBackupRestoreRequest,
+  PeerSyncCatalogResponse as GeneratedPeerSyncCatalogResponse,
+  PeerSyncConfigureRequest as GeneratedPeerSyncConfigureRequest,
+  PeerSyncDiscoverResponse as GeneratedPeerSyncDiscoverResponse,
+  PeerSyncStatusResponse as GeneratedPeerSyncStatusResponse,
+  PeerSyncTestConnectionResponse as GeneratedPeerSyncTestConnectionResponse,
   SkillsDistributeRequest as GeneratedSkillsDistributeRequest,
   SkillsDeleteManyRequest as GeneratedSkillsDeleteManyRequest,
   SkillsRemoveLocationsRequest as GeneratedSkillsRemoveLocationsRequest,
@@ -255,38 +259,19 @@ export type ProjectScanScopeResponse = {
   projectCount: number;
 };
 
-export type BackupCategorySelection = { enabled: boolean; excluded: string[] };
-export type BackupContents = {
-  skills: BackupCategorySelection;
-  mcp: BackupCategorySelection;
-  rules: BackupCategorySelection;
-  hooks: BackupCategorySelection;
+export type PeerSyncRole = "off" | "main" | "peer";
+export type PeerSyncCategories = {
+  skills: boolean;
+  mcp: boolean;
+  rules: boolean;
+  hooks: boolean;
+  prompts: boolean;
 };
-export type BackupConfigResponse = {
-  remoteUrl: string;
-  checkoutPath: string;
-  contents: BackupContents;
-};
-export type BackupCatalogResponse = {
-  skills: Array<{ id: string; label: string; detail: string }>;
-  mcp: Array<{ id: string; label: string; detail: string }>;
-  rules: Array<{ id: string; label: string; detail: string }>;
-  hooks: Array<{ id: string; label: string; detail: string }>;
-};
-export type BackupStatusResponse = {
-  config: BackupConfigResponse | null;
-  statuses: Array<{ skillPath: string; state: string; reason?: string | null }>;
-  versions: Array<{ id: string; createdAt: number; summary: string }>;
-  catalog: BackupCatalogResponse;
-};
-export type BackupRestoreOperation = { id: string; name: string; category: string; target: string; status: string; message?: string | null };
-export type BackupRestoreResponse = {
-  revision?: string;
-  targetRoot?: string;
-  operations?: BackupRestoreOperation[];
-  updated?: RawDomainRow[];
-  skills?: RawDomainRow[];
-};
+export type PeerSyncStatusResponse = GeneratedPeerSyncStatusResponse;
+export type PeerSyncConfigureRequest = GeneratedPeerSyncConfigureRequest;
+export type PeerSyncCatalogResponse = GeneratedPeerSyncCatalogResponse;
+export type PeerSyncDiscoverResponse = GeneratedPeerSyncDiscoverResponse;
+export type PeerSyncTestConnectionResponse = GeneratedPeerSyncTestConnectionResponse;
 
 export type PromptSaveRequest = {
   id: string | null;
@@ -955,61 +940,33 @@ export async function removeSkillLocations(args: {
   } as SkillDistributionResponse;
 }
 
-export async function readSkillBackup(): Promise<BackupStatusResponse> {
-  return invokeCommand(TauriCommand.SkillsBackupStatus) as Promise<BackupStatusResponse>;
+export async function readPeerSyncStatus(): Promise<PeerSyncStatusResponse> {
+  return invokeCommand(TauriCommand.PeerSyncStatus) as Promise<PeerSyncStatusResponse>;
 }
 
-export async function configureSkillBackup(args: {
-  repository: string;
-  checkoutPath: string;
-  contents: BackupContents;
-}): Promise<BackupConfigResponse> {
-  return invokeCommand(TauriCommand.SkillsBackupConfigure, args) as Promise<BackupConfigResponse>;
+export async function configurePeerSync(
+  request: PeerSyncConfigureRequest,
+): Promise<PeerSyncStatusResponse> {
+  return invokeCommand(TauriCommand.PeerSyncConfigure, request) as Promise<PeerSyncStatusResponse>;
 }
 
-export async function runSkillBackup(): Promise<void> {
-  await invokeCommand(TauriCommand.SkillsBackupNow);
+export async function testPeerSyncConnection(args: {
+  remoteUrl: string;
+  syncToken: string;
+}): Promise<PeerSyncTestConnectionResponse> {
+  return invokeCommand(TauriCommand.PeerSyncTestConnection, args) as Promise<PeerSyncTestConnectionResponse>;
 }
 
-export async function pullSkillBackup(args: {
-  target: string;
-  scope: SkillScope;
-  dryRun?: boolean;
-  confirmed?: boolean;
-  revision?: string;
-  resolutions?: Array<{ id: string; action: string }>;
-}): Promise<BackupRestoreResponse> {
-  const response = await invokeCommand(TauriCommand.SkillsBackupPull, { ...args, scope: runtimeScope(args.scope) });
-  return { ...response, updated: response.updated === undefined ? undefined : recordRows(response.updated, "skills sync pull") } as BackupRestoreResponse;
+export async function discoverPeerSyncMains(): Promise<PeerSyncDiscoverResponse> {
+  return invokeCommand(TauriCommand.PeerSyncDiscover) as Promise<PeerSyncDiscoverResponse>;
 }
 
-export async function disconnectSkillBackup(): Promise<void> {
-  await invokeCommand(TauriCommand.SkillsBackupDisconnect);
+export async function readPeerSyncCatalog(): Promise<PeerSyncCatalogResponse> {
+  return invokeCommand(TauriCommand.PeerSyncCatalog) as Promise<PeerSyncCatalogResponse>;
 }
 
-export async function restoreSkillBackup(args: {
-  revision: string;
-  skillIds: readonly string[];
-  target: string;
-  scope: SkillScope;
-  dryRun?: boolean;
-  confirmed?: boolean;
-  resolutions?: Array<{ id: string; action: string }>;
-}): Promise<BackupRestoreResponse> {
-  const request: GeneratedSkillsBackupRestoreRequest = {
-    revision: args.revision,
-    skillIds: [...args.skillIds],
-    target: args.target,
-    scope: runtimeScope(args.scope),
-    dryRun: args.dryRun,
-    confirmed: args.confirmed,
-    resolutions: args.resolutions ? [...args.resolutions] : undefined,
-  };
-  const response = await invokeCommand(TauriCommand.SkillsBackupRestore, request);
-  return {
-    ...response,
-    updated: response.updated === undefined ? undefined : recordRows(response.updated, "skills backup restore"),
-  } as BackupRestoreResponse;
+export async function triggerPeerSync(): Promise<PeerSyncStatusResponse> {
+  return invokeCommand(TauriCommand.PeerSyncTrigger) as Promise<PeerSyncStatusResponse>;
 }
 
 export async function loadSessionTranscript(

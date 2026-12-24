@@ -212,7 +212,7 @@ impl Store {
         Ok(report)
     }
 
-    pub(in crate::storage) fn save_session_analytics_records_for_scope(
+    pub(crate) fn save_session_analytics_records_for_scope(
         &self,
         scope_key: &ScopeKey,
         records: &[SessionAnalyticsRecord],
@@ -417,6 +417,248 @@ impl Store {
             .warnings
             .extend(self.analytics_overview_index_warnings_for_scope(scope_key, agent)?);
         Ok(overview)
+    }
+
+    /// Aggregate session analytics across all indexed workspaces, deduplicating
+    /// identical `(agent, session_id, session_path)` records without scanning provider files.
+    pub fn session_stats(
+        &self,
+        options: &crate::analytics::SessionStatsOptions,
+    ) -> Result<crate::analytics::SessionStats> {
+        self.session_stats_at(options, chrono::Local::now().date_naive())
+    }
+
+    pub(crate) fn session_stats_at(
+        &self,
+        options: &crate::analytics::SessionStatsOptions,
+        today: chrono::NaiveDate,
+    ) -> Result<crate::analytics::SessionStats> {
+        let window = options.resolve_window(today)?;
+        let roots = options
+            .cwd
+            .iter()
+            .map(|path| canonical_workspace_root(path))
+            .collect::<Vec<_>>();
+        with_database_read_lock_retry(|| self.session_stats_once(options, window, &roots))
+    }
+
+    fn session_stats_once(
+        &self,
+        options: &crate::analytics::SessionStatsOptions,
+        window: crate::analytics::stats::ResolvedStatsWindow,
+        cwd_roots: &[PathBuf],
+    ) -> Result<crate::analytics::SessionStats> {
+        let agent_value = options.agent.map(agent_label);
+        let since_str = window.since.map(|date| date.to_string());
+        let until_inclusive_str = window
+            .until
+            .map(|date| (date - chrono::Duration::days(1)).to_string());
+
+        let mut recorded_projects = std::collections::HashMap::<(String, String), PathBuf>::new();
+        let mut scoped_session_keys = std::collections::HashSet::<(String, String)>::new();
+        {
+            let mut stmt = self.sessions.conn.prepare(
+                "SELECT s.agent, s.session_id, s.session_path, r.project
+                 FROM scoped_sessions_storage AS r
+                 JOIN cache_sessions AS s ON s.id = r.session_ref
+                 WHERE (?1 IS NULL OR s.agent = ?1)
+                 ORDER BY s.agent ASC, s.session_id ASC, (r.project IS NOT NULL) DESC, r.updated_at_ms DESC",
+            )?;
+            let mut rows = stmt.query(params![agent_value])?;
+            let mut last_key: Option<(String, String)> = None;
+            while let Some(row) = rows.next()? {
+                let agent: String = row.get(0)?;
+                let session_id: String = row.get(1)?;
+                let session_path: String = row.get(2)?;
+                let key = (
+                    agent,
+                    if session_id.is_empty() {
+                        session_path
+                    } else {
+                        session_id
+                    },
+                );
+                if last_key.as_ref() == Some(&key) {
+                    continue;
+                }
+                last_key = Some(key.clone());
+                let project_path = row
+                    .get::<_, Option<String>>(3)?
+                    .filter(|value| !value.trim().is_empty())
+                    .map(PathBuf::from);
+                if let Some(path) = project_path {
+                    recorded_projects.insert(key.clone(), path);
+                }
+                scoped_session_keys.insert(key);
+            }
+        }
+
+        let mut overview_keys = std::collections::HashSet::<(String, String)>::new();
+        let mut first: Option<String> = None;
+        let mut last: Option<String> = None;
+        let mut analyzed_sessions = 0usize;
+        {
+            let mut stmt = self.sessions.conn.prepare(
+                "SELECT s.agent, s.session_id, s.session_path, o.event_min_date, o.event_max_date,
+                        o.has_activity, o.project_overlay
+                 FROM scoped_session_analytics_overview_storage AS o
+                 JOIN cache_sessions AS s ON s.id = o.session_ref
+                 WHERE (?1 IS NULL OR s.agent = ?1)
+                 ORDER BY s.agent ASC,
+                          s.session_id ASC,
+                          EXISTS(
+                              SELECT 1 FROM scoped_sessions_storage r
+                              WHERE r.session_ref = o.session_ref
+                          ) DESC,
+                          o.event_max_date DESC,
+                          (o.project_overlay IS NOT NULL) DESC,
+                          o.rowid DESC",
+            )?;
+            let mut rows = stmt.query(params![agent_value])?;
+            let mut last_key: Option<(String, String)> = None;
+            while let Some(row) = rows.next()? {
+                let agent: String = row.get(0)?;
+                let session_id: String = row.get(1)?;
+                let session_path: String = row.get(2)?;
+                let key = (
+                    agent,
+                    if session_id.is_empty() {
+                        session_path
+                    } else {
+                        session_id
+                    },
+                );
+                if last_key.as_ref() == Some(&key) {
+                    continue;
+                }
+                last_key = Some(key.clone());
+                let overlay_project_path = row
+                    .get::<_, Option<String>>(6)?
+                    .and_then(|raw| {
+                        serde_json::from_str::<Option<crate::analytics::AnalyticsProjectIdentity>>(
+                            &raw,
+                        )
+                        .ok()
+                        .flatten()
+                    })
+                    .map(|identity| PathBuf::from(identity.id))
+                    .filter(|path| path.is_absolute());
+                let matched = cwd_roots.is_empty()
+                    || path_matches_cwd_roots(
+                        recorded_projects
+                            .get(&key)
+                            .or(overlay_project_path.as_ref()),
+                        cwd_roots,
+                        options.exact_cwd,
+                    );
+                if !matched {
+                    continue;
+                }
+                overview_keys.insert(key);
+                if let Some(min_date) = row.get::<_, Option<String>>(3)?
+                    && first.as_ref().is_none_or(|current| &min_date < current)
+                {
+                    first = Some(min_date);
+                }
+                if let Some(max_date) = row.get::<_, Option<String>>(4)?
+                    && last.as_ref().is_none_or(|current| &max_date > current)
+                {
+                    last = Some(max_date);
+                }
+                if row.get::<_, bool>(5)? {
+                    analyzed_sessions += 1;
+                }
+            }
+        }
+
+        let mut total_session_keys = overview_keys.clone();
+        for key in scoped_session_keys {
+            if cwd_roots.is_empty()
+                || path_matches_cwd_roots(recorded_projects.get(&key), cwd_roots, options.exact_cwd)
+            {
+                total_session_keys.insert(key);
+            }
+        }
+        let total_sessions = total_session_keys.len();
+        let indexed_sessions = overview_keys.len();
+
+        let mut records = Vec::new();
+        let mut warnings = Vec::new();
+        shared_cache::visit_overview_payloads_across_scopes(
+            &self.sessions.conn,
+            agent_value,
+            since_str.as_deref(),
+            until_inclusive_str.as_deref(),
+            |_session_ref, session_id, agent, session_path, overview_json, project_overlay| {
+                let parsed =
+                    serde_json::from_slice::<SessionAnalyticsOverviewRecord>(overview_json)
+                        .map_err(anyhow::Error::from)
+                        .and_then(|mut record| {
+                            record.project = project_overlay
+                                .map(
+                                    serde_json::from_slice::<
+                                        Option<crate::analytics::AnalyticsProjectIdentity>,
+                                    >,
+                                )
+                                .transpose()?
+                                .flatten();
+                            Ok(record)
+                        });
+                match parsed {
+                    Ok(record) => {
+                        let key = (
+                            agent.to_string(),
+                            if session_id.is_empty() {
+                                session_path.to_string()
+                            } else {
+                                session_id.to_string()
+                            },
+                        );
+                        let recorded_project = recorded_projects.get(&key).cloned();
+                        let fallback_path = record
+                            .project
+                            .as_ref()
+                            .map(|project| PathBuf::from(&project.id))
+                            .filter(|path| path.is_absolute());
+                        if cwd_roots.is_empty()
+                            || path_matches_cwd_roots(
+                                recorded_project.as_ref().or(fallback_path.as_ref()),
+                                cwd_roots,
+                                options.exact_cwd,
+                            )
+                        {
+                            records.push(crate::analytics::stats::StatsRecordInput {
+                                overview: record,
+                                recorded_project,
+                            });
+                        }
+                    }
+                    Err(error) => {
+                        warnings.push(format!(
+                            "analytics overview decode failed for {agent} {session_id} ({session_path}): {error}"
+                        ));
+                    }
+                }
+                Ok(())
+            },
+        )?;
+
+        if total_sessions > 0 && indexed_sessions == 0 {
+            warnings.push(
+                "no analyzed sessions in index; run tendi sessions stats --refresh".to_string(),
+            );
+        }
+
+        let coverage = AnalyticsCoverage {
+            first,
+            last,
+            total_sessions,
+            analyzed_sessions,
+            indexing_sessions: total_sessions.saturating_sub(indexed_sessions),
+        };
+        Ok(crate::analytics::stats::aggregate_session_stats(
+            &records, options, window, coverage, warnings,
+        ))
     }
 
     pub(in crate::storage) fn load_session_analytics_overview_records_for_scope(
@@ -665,4 +907,18 @@ impl Store {
             Ok(repaired_count)
         })
     }
+}
+
+fn path_matches_cwd_roots(candidate: Option<&PathBuf>, roots: &[PathBuf], exact: bool) -> bool {
+    let Some(candidate) = candidate else {
+        return false;
+    };
+    let canonical = canonical_workspace_root(candidate);
+    roots.iter().any(|root| {
+        if exact {
+            candidate.as_path() == root.as_path() || canonical.as_path() == root.as_path()
+        } else {
+            candidate.starts_with(root) || canonical.starts_with(root)
+        }
+    })
 }

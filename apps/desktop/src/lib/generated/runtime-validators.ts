@@ -385,30 +385,96 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
     ],
     "additionalProperties": false
   },
-  "BackupConfig": {
+  "PeerSyncRole": {
+    "type": "string",
+    "enum": [
+      "off",
+      "main",
+      "peer"
+    ]
+  },
+  "PeerSyncCategories": {
     "type": "object",
     "properties": {
-      "remoteUrl": {
-        "type": "string"
+      "skills": {
+        "type": "boolean"
       },
-      "checkoutPath": {
-        "type": "string"
+      "mcp": {
+        "type": "boolean"
       },
-      "contents": {
-        "$ref": "#/components/schemas/BackupContents"
+      "rules": {
+        "type": "boolean"
+      },
+      "hooks": {
+        "type": "boolean"
+      },
+      "prompts": {
+        "type": "boolean"
       }
     },
     "required": [
-      "remoteUrl",
-      "checkoutPath",
-      "contents"
+      "skills",
+      "mcp",
+      "rules",
+      "hooks",
+      "prompts"
     ],
     "additionalProperties": false
   },
-  "BackupCatalogItem": {
+  "PeerSyncConfig": {
     "type": "object",
     "properties": {
-      "id": {
+      "deviceId": {
+        "type": "string"
+      },
+      "role": {
+        "$ref": "#/components/schemas/PeerSyncRole"
+      },
+      "listenAddr": {
+        "type": "string"
+      },
+      "remoteUrl": {
+        "type": "string"
+      },
+      "syncToken": {
+        "type": "string"
+      },
+      "currentRev": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "lastSyncedAt": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "categories": {
+        "$ref": "#/components/schemas/PeerSyncCategories"
+      },
+      "excludedIds": {
+        "$ref": "#/components/schemas/StringList"
+      }
+    },
+    "required": [
+      "deviceId",
+      "role",
+      "listenAddr",
+      "remoteUrl",
+      "syncToken",
+      "currentRev",
+      "categories",
+      "excludedIds"
+    ],
+    "additionalProperties": false
+  },
+  "PeerSyncCatalogItem": {
+    "type": "object",
+    "properties": {
+      "entityId": {
         "type": "string"
       },
       "label": {
@@ -419,37 +485,43 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
       }
     },
     "required": [
-      "id",
+      "entityId",
       "label",
       "detail"
     ],
     "additionalProperties": false
   },
-  "BackupCatalog": {
+  "PeerSyncCatalogResponse": {
     "type": "object",
     "properties": {
       "skills": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/BackupCatalogItem"
+          "$ref": "#/components/schemas/PeerSyncCatalogItem"
         }
       },
       "mcp": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/BackupCatalogItem"
+          "$ref": "#/components/schemas/PeerSyncCatalogItem"
         }
       },
       "rules": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/BackupCatalogItem"
+          "$ref": "#/components/schemas/PeerSyncCatalogItem"
         }
       },
       "hooks": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/BackupCatalogItem"
+          "$ref": "#/components/schemas/PeerSyncCatalogItem"
+        }
+      },
+      "prompts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PeerSyncCatalogItem"
         }
       }
     },
@@ -457,466 +529,273 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
       "skills",
       "mcp",
       "rules",
-      "hooks"
+      "hooks",
+      "prompts"
     ],
     "additionalProperties": false
   },
-  "BackupSkillStatus": {
+  "LocalSyncEndpoint": {
     "type": "object",
     "properties": {
-      "skillPath": {
+      "label": {
         "type": "string"
       },
-      "state": {
+      "address": {
         "type": "string"
       },
-      "reason": {
-        "type": [
-          "string",
-          "null"
+      "pairUri": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "label",
+      "address",
+      "pairUri"
+    ],
+    "additionalProperties": false
+  },
+  "DiscoveredSyncMain": {
+    "type": "object",
+    "properties": {
+      "deviceId": {
+        "type": "string"
+      },
+      "machineName": {
+        "type": "string"
+      },
+      "address": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string",
+        "enum": [
+          "lan",
+          "tailscale"
         ]
       }
     },
     "required": [
-      "skillPath",
-      "state"
+      "deviceId",
+      "machineName",
+      "address",
+      "source"
     ],
     "additionalProperties": false
   },
-  "BackupVersion": {
+  "PeerSyncDiscoverResponse": {
+    "type": "object",
+    "properties": {
+      "mains": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DiscoveredSyncMain"
+        }
+      }
+    },
+    "required": [
+      "mains"
+    ],
+    "additionalProperties": false
+  },
+  "PeerSyncRuntimeState": {
+    "type": "object",
+    "properties": {
+      "state": {
+        "type": "string",
+        "enum": [
+          "off",
+          "listening",
+          "connected",
+          "syncing",
+          "waiting",
+          "error"
+        ]
+      },
+      "boundAddr": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "connectedPeers": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "peerDeviceId": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lastError": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "trackedItems": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "endpoints": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/LocalSyncEndpoint"
+        }
+      }
+    },
+    "required": [
+      "state",
+      "connectedPeers",
+      "trackedItems",
+      "endpoints"
+    ],
+    "additionalProperties": false
+  },
+  "PeerSyncActivityItem": {
     "type": "object",
     "properties": {
       "id": {
-        "type": "string"
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
       },
       "createdAt": {
         "type": "integer",
+        "minimum": 0,
         "maximum": 9007199254740991
       },
-      "summary": {
+      "direction": {
+        "type": "string",
+        "enum": [
+          "push",
+          "pull",
+          "conflict"
+        ]
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "skill",
+          "mcp",
+          "hook",
+          "rule",
+          "prompt"
+        ]
+      },
+      "entityId": {
+        "type": "string"
+      },
+      "displayName": {
+        "type": "string"
+      },
+      "action": {
+        "type": "string"
+      },
+      "detail": {
         "type": "string"
       }
     },
     "required": [
       "id",
       "createdAt",
-      "summary"
+      "direction",
+      "kind",
+      "entityId",
+      "displayName",
+      "action",
+      "detail"
     ],
     "additionalProperties": false
   },
-  "BackupVersionList": {
-    "type": "array",
-    "items": {
-      "$ref": "#/components/schemas/BackupVersion"
-    }
-  },
-  "SkillsBackupStatusResponse": {
+  "PeerSyncStatusResponse": {
     "type": "object",
     "properties": {
       "config": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/BackupConfig"
-          },
-          {
-            "type": "null"
-          }
-        ]
+        "$ref": "#/components/schemas/PeerSyncConfig"
       },
-      "statuses": {
+      "runtime": {
+        "$ref": "#/components/schemas/PeerSyncRuntimeState"
+      },
+      "activity": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/BackupSkillStatus"
+          "$ref": "#/components/schemas/PeerSyncActivityItem"
         }
-      },
-      "versions": {
-        "$ref": "#/components/schemas/BackupVersionList"
-      },
-      "catalog": {
-        "$ref": "#/components/schemas/BackupCatalog"
       }
     },
     "required": [
       "config",
-      "statuses",
-      "versions",
-      "catalog"
+      "runtime",
+      "activity"
     ],
     "additionalProperties": false
   },
-  "SkillsBackupSyncResponse": {
+  "PeerSyncTestConnectionResponse": {
     "type": "object",
     "properties": {
-      "scheduled": {
+      "ok": {
         "type": "boolean"
+      },
+      "mainDeviceId": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "currentRev": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
-      "scheduled"
+      "ok"
     ],
     "additionalProperties": false
   },
-  "BackupFile": {
+  "SyncChangedEvent": {
     "type": "object",
     "properties": {
-      "path": {
-        "type": "string"
+      "state": {
+        "type": "string",
+        "enum": [
+          "off",
+          "listening",
+          "connected",
+          "syncing",
+          "waiting",
+          "error"
+        ]
       },
-      "sha256": {
-        "type": "string"
-      },
-      "size": {
+      "currentRev": {
         "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "lastSyncedAt": {
+        "type": [
+          "integer",
+          "null"
+        ],
         "minimum": 0,
         "maximum": 9007199254740991
       }
     },
     "required": [
-      "path",
-      "sha256",
-      "size"
-    ],
-    "additionalProperties": false
-  },
-  "BackupSkillSource": {
-    "type": "object",
-    "properties": {
-      "kind": {
-        "type": "string"
-      },
-      "source": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "source_ref": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "source_version": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "source_relative_path": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "origin": {
-        "type": "string"
-      }
-    },
-    "required": [
-      "kind",
-      "origin"
-    ],
-    "additionalProperties": false
-  },
-  "BackupSkill": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string"
-      },
-      "name": {
-        "type": "string"
-      },
-      "source": {
-        "$ref": "#/components/schemas/BackupSkillSource"
-      },
-      "files": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupFile"
-        }
-      }
-    },
-    "required": [
-      "id",
-      "name",
-      "source",
-      "files"
-    ],
-    "additionalProperties": false
-  },
-  "BackupExcludedSkill": {
-    "type": "object",
-    "properties": {
-      "name": {
-        "type": "string"
-      },
-      "reason": {
-        "type": "string"
-      }
-    },
-    "required": [
-      "name",
-      "reason"
-    ],
-    "additionalProperties": false
-  },
-  "BackupArtifact": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string"
-      },
-      "category": {
-        "type": "string"
-      },
-      "name": {
-        "type": "string"
-      },
-      "agent": {
-        "type": "string"
-      },
-      "sourceRelativePath": {
-        "type": "string"
-      },
-      "entryKey": {
-        "type": "string"
-      },
-      "entrySelector": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "files": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupFile"
-        }
-      }
-    },
-    "required": [
-      "id",
-      "category",
-      "name",
-      "agent",
-      "sourceRelativePath",
-      "entryKey",
-      "files"
-    ],
-    "additionalProperties": false
-  },
-  "BackupManifest": {
-    "type": "object",
-    "properties": {
-      "version": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 9007199254740991
-      },
-      "device_label": {
-        "type": "string"
-      },
-      "skills": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupSkill"
-        }
-      },
-      "artifacts": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupArtifact"
-        }
-      },
-      "excluded": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupExcludedSkill"
-        }
-      }
-    },
-    "required": [
-      "version",
-      "device_label",
-      "skills",
-      "artifacts",
-      "excluded"
-    ],
-    "additionalProperties": false
-  },
-  "BackupSyncReport": {
-    "type": "object",
-    "properties": {
-      "manifest": {
-        "$ref": "#/components/schemas/BackupManifest"
-      },
-      "commit": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "pushed": {
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "manifest",
-      "commit",
-      "pushed"
-    ],
-    "additionalProperties": false
-  },
-  "BackupRestoreOperation": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string"
-      },
-      "name": {
-        "type": "string"
-      },
-      "category": {
-        "type": "string"
-      },
-      "target": {
-        "type": "string"
-      },
-      "status": {
-        "type": "string"
-      },
-      "message": {
-        "type": [
-          "string",
-          "null"
-        ]
-      }
-    },
-    "required": [
-      "id",
-      "name",
-      "category",
-      "target",
-      "status"
-    ],
-    "additionalProperties": false
-  },
-  "BackupRestoreResponse": {
-    "type": "object",
-    "properties": {
-      "revision": {
-        "type": "string"
-      },
-      "targetRoot": {
-        "type": "string"
-      },
-      "operations": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupRestoreOperation"
-        }
-      },
-      "updated": {
-        "$ref": "#/components/schemas/SkillRecordList"
-      }
-    },
-    "required": [
-      "operations"
-    ],
-    "additionalProperties": false
-  },
-  "SkillSourceRecord": {
-    "type": "object",
-    "properties": {
-      "skill_name": {
-        "type": "string"
-      },
-      "skill_path": {
-        "type": "string"
-      },
-      "source_kind": {
-        "type": "string"
-      },
-      "source": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "source_ref": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "source_version": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "source_relative_path": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "update_status": {
-        "type": "string"
-      },
-      "origin": {
-        "type": "string"
-      }
-    },
-    "required": [
-      "skill_name",
-      "skill_path",
-      "source_kind",
-      "source",
-      "source_ref",
-      "source_version",
-      "source_relative_path",
-      "update_status",
-      "origin"
-    ],
-    "additionalProperties": false
-  },
-  "SkillSourceRecordList": {
-    "type": "array",
-    "items": {
-      "$ref": "#/components/schemas/SkillSourceRecord"
-    }
-  },
-  "BackupAdoptResponse": {
-    "type": "object",
-    "properties": {
-      "records": {
-        "$ref": "#/components/schemas/SkillSourceRecordList"
-      },
-      "updated": {
-        "$ref": "#/components/schemas/SkillRecordList"
-      },
-      "skills": {
-        "$ref": "#/components/schemas/SkillRecordList"
-      }
-    },
-    "required": [
-      "records",
-      "updated",
-      "skills"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupDisconnectResponse": {
-    "type": "object",
-    "properties": {
-      "disconnected": {
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "disconnected"
+      "state",
+      "currentRev"
     ],
     "additionalProperties": false
   },
@@ -2633,224 +2512,60 @@ const SCHEMAS: Record<string, Record<string, unknown>> = {
     ],
     "additionalProperties": false
   },
-  "BackupCategorySelection": {
+  "PeerSyncConfigureRequest": {
     "type": "object",
     "properties": {
-      "enabled": {
-        "type": "boolean"
+      "role": {
+        "$ref": "#/components/schemas/PeerSyncRole"
       },
-      "excluded": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      }
-    },
-    "required": [
-      "enabled",
-      "excluded"
-    ],
-    "additionalProperties": false
-  },
-  "BackupContents": {
-    "type": "object",
-    "properties": {
-      "skills": {
-        "$ref": "#/components/schemas/BackupCategorySelection"
-      },
-      "mcp": {
-        "$ref": "#/components/schemas/BackupCategorySelection"
-      },
-      "rules": {
-        "$ref": "#/components/schemas/BackupCategorySelection"
-      },
-      "hooks": {
-        "$ref": "#/components/schemas/BackupCategorySelection"
-      }
-    },
-    "required": [
-      "skills",
-      "mcp",
-      "rules",
-      "hooks"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupConfigureRequest": {
-    "type": "object",
-    "properties": {
-      "repository": {
-        "type": "string",
-        "minLength": 1
-      },
-      "checkoutPath": {
+      "listenAddr": {
         "type": [
           "string",
           "null"
         ]
       },
-      "contents": {
-        "$ref": "#/components/schemas/BackupContents"
-      }
-    },
-    "required": [
-      "repository"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupVersionsRequest": {
-    "type": "object",
-    "properties": {
-      "limit": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 9007199254740991
-      }
-    },
-    "additionalProperties": false
-  },
-  "BackupRestoreResolution": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "minLength": 1
-      },
-      "action": {
-        "type": "string",
-        "minLength": 1
-      }
-    },
-    "required": [
-      "id",
-      "action"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupPullRequest": {
-    "type": "object",
-    "properties": {
-      "target": {
-        "type": "string"
-      },
-      "scope": {
-        "type": "string",
-        "enum": [
-          "global",
-          "project"
+      "remoteUrl": {
+        "type": [
+          "string",
+          "null"
         ]
       },
-      "dryRun": {
+      "syncToken": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "regenerateToken": {
         "type": "boolean"
       },
-      "confirmed": {
-        "type": "boolean"
+      "categories": {
+        "$ref": "#/components/schemas/PeerSyncCategories"
       },
-      "revision": {
-        "type": "string"
-      },
-      "resolutions": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupRestoreResolution"
-        }
-      }
-    },
-    "required": [
-      "target",
-      "scope"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupRestoreRequest": {
-    "type": "object",
-    "properties": {
-      "revision": {
-        "type": "string",
-        "minLength": 1
-      },
-      "skillIds": {
+      "excludedIds": {
         "$ref": "#/components/schemas/StringList"
-      },
-      "target": {
-        "type": "string",
-        "minLength": 1
-      },
-      "scope": {
-        "type": "string",
-        "enum": [
-          "global",
-          "project"
-        ]
-      },
-      "dryRun": {
-        "type": "boolean"
-      },
-      "confirmed": {
-        "type": "boolean"
-      },
-      "resolutions": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/BackupRestoreResolution"
-        }
       }
     },
     "required": [
-      "revision",
-      "target",
-      "scope"
+      "role"
     ],
     "additionalProperties": false
   },
-  "SkillsBackupAdoptRequest": {
+  "PeerSyncTestConnectionRequest": {
     "type": "object",
     "properties": {
-      "name": {
+      "remoteUrl": {
         "type": "string",
         "minLength": 1
       },
-      "skillPath": {
+      "syncToken": {
         "type": "string",
         "minLength": 1
       }
     },
     "required": [
-      "name",
-      "skillPath"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupAdoptManyEntry": {
-    "type": "object",
-    "properties": {
-      "name": {
-        "type": "string",
-        "minLength": 1
-      },
-      "skillPath": {
-        "type": "string",
-        "minLength": 1
-      }
-    },
-    "required": [
-      "name",
-      "skillPath"
-    ],
-    "additionalProperties": false
-  },
-  "SkillsBackupAdoptManyRequest": {
-    "type": "object",
-    "properties": {
-      "skills": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/SkillsBackupAdoptManyEntry"
-        }
-      }
-    },
-    "required": [
-      "skills"
+      "remoteUrl",
+      "syncToken"
     ],
     "additionalProperties": false
   },
@@ -7686,16 +7401,12 @@ const REQUEST_SCHEMAS: Record<CommandName, string> = {
   "session_transcript_locator": "SessionTranscriptLocatorRequest",
   "session_transcript_search": "SessionTranscriptSearchRequest",
   "skills_targets": "EmptyRequest",
-  "skills_backup_status": "EmptyRequest",
-  "skills_backup_configure": "SkillsBackupConfigureRequest",
-  "skills_backup_sync": "EmptyRequest",
-  "skills_backup_now": "EmptyRequest",
-  "skills_backup_versions": "SkillsBackupVersionsRequest",
-  "skills_backup_pull": "SkillsBackupPullRequest",
-  "skills_backup_restore": "SkillsBackupRestoreRequest",
-  "skills_backup_adopt": "SkillsBackupAdoptRequest",
-  "skills_backup_adopt_many": "SkillsBackupAdoptManyRequest",
-  "skills_backup_disconnect": "EmptyRequest",
+  "peer_sync_status": "EmptyRequest",
+  "peer_sync_configure": "PeerSyncConfigureRequest",
+  "peer_sync_test_connection": "PeerSyncTestConnectionRequest",
+  "peer_sync_discover": "EmptyRequest",
+  "peer_sync_catalog": "EmptyRequest",
+  "peer_sync_trigger": "EmptyRequest",
   "skills_create": "SkillsCreateRequest",
   "skills_add": "SkillsAddRequest",
   "skills_add_preview_read": "SkillsAddPreviewReadRequest",
@@ -7799,16 +7510,12 @@ const RESULT_SCHEMAS: Record<CommandName, string> = {
   "session_transcript_locator": "TranscriptLocatorPage",
   "session_transcript_search": "TranscriptSearchResult",
   "skills_targets": "SkillTargetRecordList",
-  "skills_backup_status": "SkillsBackupStatusResponse",
-  "skills_backup_configure": "BackupConfig",
-  "skills_backup_sync": "SkillsBackupSyncResponse",
-  "skills_backup_now": "BackupSyncReport",
-  "skills_backup_versions": "BackupVersionList",
-  "skills_backup_pull": "BackupRestoreResponse",
-  "skills_backup_restore": "BackupRestoreResponse",
-  "skills_backup_adopt": "BackupAdoptResponse",
-  "skills_backup_adopt_many": "BackupAdoptResponse",
-  "skills_backup_disconnect": "SkillsBackupDisconnectResponse",
+  "peer_sync_status": "PeerSyncStatusResponse",
+  "peer_sync_configure": "PeerSyncStatusResponse",
+  "peer_sync_test_connection": "PeerSyncTestConnectionResponse",
+  "peer_sync_discover": "PeerSyncDiscoverResponse",
+  "peer_sync_catalog": "PeerSyncCatalogResponse",
+  "peer_sync_trigger": "PeerSyncStatusResponse",
   "skills_create": "SkillsCreateResponse",
   "skills_add": "SkillsAddResponse",
   "skills_add_preview_read": "SkillPreviewReadResponse",
@@ -7855,6 +7562,7 @@ const EVENT_SCHEMAS: Record<string, string> = {
   "skills://changed": "SkillsChangedEvent",
   "projection://changed": "ProjectionChangedEvent",
   "config://changed": "ConfigChangedEvent",
+  "sync://changed": "SyncChangedEvent",
   "tendi://update-available": "UpdateCheckResult",
   "assistant://stream": "AssistantStreamEvent"
 };

@@ -50,10 +50,6 @@ fn skill_projection_writer(method: &str) -> bool {
             | "skills_distribute"
             | "bundled_skill_install"
             | "bundled_skill_remove"
-            | "skills_backup_restore"
-            | "skills_backup_pull"
-            | "skills_backup_adopt"
-            | "skills_backup_adopt_many"
     )
 }
 
@@ -211,8 +207,8 @@ impl Daemon {
                 | "prompt_save"
                 | "prompts_delete_many"
                 | "project_scan_scopes_save"
-                | "skills_backup_disconnect"
-                | "skills_backup_sync"
+                | "peer_sync_configure"
+                | "peer_sync_trigger"
         ) {
             return Step::acquire(workload, Vec::new(), move || {
                 Ok(Step::Complete(execute(None)))
@@ -249,9 +245,6 @@ impl Daemon {
             }
             if method == "mcp_probe" {
                 return Ok(daemon.mcp_probe_step(params, execute));
-            }
-            if method == "skills_backup_pull" {
-                return Ok(daemon.skills_backup_pull_step(params, workload, execute));
             }
             if method == "skills_update" {
                 let request: runtime_schema::SkillsUpdateRequest =
@@ -349,80 +342,6 @@ impl Daemon {
                 }
                 Ok(Step::Complete(execute(None)))
             }))
-        })
-    }
-
-    fn skills_backup_pull_step(
-        &self,
-        params: Value,
-        workload: Workload,
-        execute: Execute,
-    ) -> Step<RpcResult> {
-        let daemon = self.clone();
-        Step::acquire(Workload::Prepare, Vec::new(), move || {
-            let request: runtime_schema::SkillsBackupPullRequest =
-                serde_json::from_value(params.clone())
-                    .map_err(|error| anyhow::anyhow!(error.to_string()))?;
-            let store = daemon.open_store()?;
-            let config = store
-                .skill_backup_config()?
-                .ok_or_else(|| anyhow::anyhow!("sync is not configured"))?;
-            let checkout_paths =
-                tendi_core::skill_backup::checkout_mutation_resource_paths(&config.checkout_path)?;
-            Ok(Step::acquire(
-                Workload::ExternalIo,
-                vec![ResourceRequest::files(checkout_paths.clone())?],
-                move || {
-                    let store = daemon.open_store()?;
-                    // The configured checkout may change while admission waits.
-                    if !store.skill_backup_config()?.is_some_and(|current| {
-                        current.remote_url == config.remote_url
-                            && current.checkout_path == config.checkout_path
-                    }) {
-                        return Ok(daemon.prepare_rpc_step(
-                            "skills_backup_pull".into(),
-                            params,
-                            workload,
-                            execute,
-                        ));
-                    }
-                    let plan = match daemon.prepare_backup_pull(&store, &request) {
-                        Ok(plan) => plan,
-                        Err(error) => {
-                            return Ok(Step::Complete(execute(Some(Box::new(move || Err(error))))));
-                        }
-                    };
-                    if request.dry_run.unwrap_or(false) {
-                        return Ok(Step::Complete(execute(Some(Box::new(move || {
-                            serde_json::to_value(plan).map_err(internal_error)
-                        })))));
-                    }
-                    let mut paths = tendi_core::skill_backup::pull_resource_paths(&plan);
-                    paths.extend(checkout_paths);
-                    let resources = vec![
-                        skills_projection_resource(&store),
-                        ResourceRequest::files(paths)?,
-                    ];
-                    Ok(Step::acquire(workload, resources, move || {
-                        let store = daemon.open_store()?;
-                        if !tendi_core::skill_backup::backup_pull_plan_is_current(&plan, &store)? {
-                            return Ok(daemon.prepare_rpc_step(
-                                "skills_backup_pull".into(),
-                                params,
-                                workload,
-                                execute,
-                            ));
-                        }
-                        Ok(Step::Complete(execute(Some(Box::new(move || {
-                            daemon
-                                .finish_backup_pull(request, plan)
-                                .and_then(|response| {
-                                    serde_json::to_value(response).map_err(internal_error)
-                                })
-                        })))))
-                    }))
-                },
-            ))
         })
     }
 
@@ -859,69 +778,6 @@ impl Daemon {
                     }
                 }
             }
-            "skills_backup_configure" => {
-                let request: runtime_schema::SkillsBackupConfigureRequest =
-                    serde_json::from_value(params.clone())
-                        .map_err(|error| invalid_argument(error.to_string()))?;
-                let repository = PathBuf::from(&request.repository);
-                let checkout = if !repository.exists()
-                    && tendi_core::skill_backup::is_remote_repository(&request.repository)
-                {
-                    request
-                        .checkout_path
-                        .filter(|path| !path.trim().is_empty())
-                        .map(PathBuf::from)
-                        .unwrap_or(
-                            tendi_core::skill_backup::default_checkout_path()
-                                .map_err(core_error)?,
-                        )
-                } else {
-                    tendi_core::skill_backup::discover_git_repository_root(&repository)
-                        .map_err(core_error)?
-                        .unwrap_or(repository)
-                };
-                paths.extend(
-                    tendi_core::skill_backup::checkout_mutation_resource_paths(&checkout)
-                        .map_err(core_error)?,
-                );
-            }
-            "skills_backup_restore" => {
-                let request: runtime_schema::SkillsBackupRestoreRequest =
-                    serde_json::from_value(params.clone())
-                        .map_err(|error| invalid_argument(error.to_string()))?;
-                let plan = tendi_core::skill_backup::plan_backup_restore(
-                    store,
-                    &self.state.cwd,
-                    &request.revision,
-                    &request.skill_ids.unwrap_or_default(),
-                    &request.target.parse().map_err(core_error)?,
-                    request.scope.parse().map_err(core_error)?,
-                )
-                .map_err(core_error)?;
-                paths.extend(tendi_core::skill_backup::backup_restore_resource_paths(
-                    &plan,
-                ));
-            }
-            "skills_backup_now" | "skills_backup_versions" | "skills_backup_status" => {
-                if let Some(config) = store.skill_backup_config().map_err(core_error)? {
-                    paths.extend(
-                        tendi_core::skill_backup::checkout_mutation_resource_paths(
-                            &config.checkout_path,
-                        )
-                        .map_err(core_error)?,
-                    );
-                }
-            }
-            "skills_backup_adopt" => paths.push(PathBuf::from(text("skillPath")?)),
-            "skills_backup_adopt_many" => paths.extend(
-                params
-                    .get("skills")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|entry| entry.get("skillPath").and_then(Value::as_str))
-                    .map(PathBuf::from),
-            ),
             "bundled_skill_install" | "bundled_skill_remove" | "bundled_skill_prompt_dismiss" => {
                 use tendi_core::bundled_skill::BundledSkillOperation;
                 let operation = match method {

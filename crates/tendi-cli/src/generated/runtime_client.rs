@@ -909,137 +909,83 @@ impl RuntimeClient {
         let result = Self::decode_response(CommandName::SkillsTargets, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
-    pub fn skills_backup_status(
+    pub fn peer_sync_status(
         &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupStatusRequest,
+        params: tendi_core::generated::runtime_contract::PeerSyncStatusRequest,
     ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupStatus, params)
+        self.request(CommandName::PeerSyncStatus, params)
     }
-    pub fn decode_skills_backup_status_response(
+    pub fn decode_peer_sync_status_response(
         request_id: &Value,
         value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupStatusResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupStatus, request_id, value)?;
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::PeerSyncStatusResponse> {
+        let result = Self::decode_response(CommandName::PeerSyncStatus, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
-    pub fn skills_backup_configure(
+    pub fn peer_sync_configure(
         &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupConfigureRequest,
+        params: tendi_core::generated::runtime_contract::PeerSyncConfigureRequest,
     ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupConfigure, params)
+        self.request(CommandName::PeerSyncConfigure, params)
     }
-    pub fn decode_skills_backup_configure_response(
+    pub fn decode_peer_sync_configure_response(
         request_id: &Value,
         value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupConfigureResponse>
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::PeerSyncConfigureResponse> {
+        let result = Self::decode_response(CommandName::PeerSyncConfigure, request_id, value)?;
+        Ok(serde_json::from_value(result)?)
+    }
+    pub fn peer_sync_test_connection(
+        &mut self,
+        params: tendi_core::generated::runtime_contract::PeerSyncTestConnectionRequest,
+    ) -> JsonRpcRequest {
+        self.request(CommandName::PeerSyncTestConnection, params)
+    }
+    pub fn decode_peer_sync_test_connection_response(
+        request_id: &Value,
+        value: Value,
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::PeerSyncTestConnectionResponse>
     {
-        let result = Self::decode_response(CommandName::SkillsBackupConfigure, request_id, value)?;
+        let result = Self::decode_response(CommandName::PeerSyncTestConnection, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
-    pub fn skills_backup_sync(
+    pub fn peer_sync_discover(
         &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupSyncRequest,
+        params: tendi_core::generated::runtime_contract::PeerSyncDiscoverRequest,
     ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupSync, params)
+        self.request(CommandName::PeerSyncDiscover, params)
     }
-    pub fn decode_skills_backup_sync_response(
+    pub fn decode_peer_sync_discover_response(
         request_id: &Value,
         value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupSyncResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupSync, request_id, value)?;
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::PeerSyncDiscoverResponse> {
+        let result = Self::decode_response(CommandName::PeerSyncDiscover, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
-    pub fn skills_backup_now(
+    pub fn peer_sync_catalog(
         &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupNowRequest,
+        params: tendi_core::generated::runtime_contract::PeerSyncCatalogRequest,
     ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupNow, params)
+        self.request(CommandName::PeerSyncCatalog, params)
     }
-    pub fn decode_skills_backup_now_response(
+    pub fn decode_peer_sync_catalog_response(
         request_id: &Value,
         value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupNowResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupNow, request_id, value)?;
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::PeerSyncCatalogResponse> {
+        let result = Self::decode_response(CommandName::PeerSyncCatalog, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
-    pub fn skills_backup_versions(
+    pub fn peer_sync_trigger(
         &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupVersionsRequest,
+        params: tendi_core::generated::runtime_contract::PeerSyncTriggerRequest,
     ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupVersions, params)
+        self.request(CommandName::PeerSyncTrigger, params)
     }
-    pub fn decode_skills_backup_versions_response(
+    pub fn decode_peer_sync_trigger_response(
         request_id: &Value,
         value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupVersionsResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupVersions, request_id, value)?;
-        Ok(serde_json::from_value(result)?)
-    }
-    pub fn skills_backup_pull(
-        &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupPullRequest,
-    ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupPull, params)
-    }
-    pub fn decode_skills_backup_pull_response(
-        request_id: &Value,
-        value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupPullResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupPull, request_id, value)?;
-        Ok(serde_json::from_value(result)?)
-    }
-    pub fn skills_backup_restore(
-        &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupRestoreRequest,
-    ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupRestore, params)
-    }
-    pub fn decode_skills_backup_restore_response(
-        request_id: &Value,
-        value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupRestoreResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupRestore, request_id, value)?;
-        Ok(serde_json::from_value(result)?)
-    }
-    pub fn skills_backup_adopt(
-        &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupAdoptRequest,
-    ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupAdopt, params)
-    }
-    pub fn decode_skills_backup_adopt_response(
-        request_id: &Value,
-        value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupAdoptResponse> {
-        let result = Self::decode_response(CommandName::SkillsBackupAdopt, request_id, value)?;
-        Ok(serde_json::from_value(result)?)
-    }
-    pub fn skills_backup_adopt_many(
-        &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupAdoptManyRequest,
-    ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupAdoptMany, params)
-    }
-    pub fn decode_skills_backup_adopt_many_response(
-        request_id: &Value,
-        value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupAdoptManyResponse>
-    {
-        let result = Self::decode_response(CommandName::SkillsBackupAdoptMany, request_id, value)?;
-        Ok(serde_json::from_value(result)?)
-    }
-    pub fn skills_backup_disconnect(
-        &mut self,
-        params: tendi_core::generated::runtime_contract::SkillsBackupDisconnectRequest,
-    ) -> JsonRpcRequest {
-        self.request(CommandName::SkillsBackupDisconnect, params)
-    }
-    pub fn decode_skills_backup_disconnect_response(
-        request_id: &Value,
-        value: Value,
-    ) -> anyhow::Result<tendi_core::generated::runtime_contract::SkillsBackupDisconnectResponse>
-    {
-        let result = Self::decode_response(CommandName::SkillsBackupDisconnect, request_id, value)?;
+    ) -> anyhow::Result<tendi_core::generated::runtime_contract::PeerSyncTriggerResponse> {
+        let result = Self::decode_response(CommandName::PeerSyncTrigger, request_id, value)?;
         Ok(serde_json::from_value(result)?)
     }
     pub fn skills_create(

@@ -726,3 +726,93 @@ fn release_stops_the_process_holding_the_thread_lock() {
     assert!(super::active_session_writer(&session).unwrap().is_none());
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn codex_plugin_skill_config_reads_and_writes_name_selector_and_prunes_stale_version_paths() {
+    let root = temp_dir();
+    let codex_home = root.join(".codex");
+    let skill_dir = codex_home.join(
+        "plugins/cache/openai-primary-runtime/spreadsheets/26.1130.10127/skills/spreadsheets",
+    );
+    let skill_file = skill_dir.join("SKILL.md");
+    fs::create_dir_all(&skill_dir).unwrap();
+    fs::write(&skill_file, "---\nname: Spreadsheets\n---\n").unwrap();
+
+    let identity = super::codex_plugin_skill_identity(&codex_home, &skill_dir, None)
+        .expect("plugin skill identity");
+    assert_eq!(identity.selector_name, "spreadsheets:Spreadsheets");
+
+    // 1. Read side recognizes native `name = "spreadsheets:Spreadsheets"` across versions.
+    let config_path = codex_home.join("config.toml");
+    let before = format!(
+        r#"[[skills.config]]
+enabled = false
+name = "spreadsheets:Spreadsheets"
+
+[[skills.config]]
+path = "{old_v1}"
+enabled = true
+
+[[skills.config]]
+path = "{old_v2}"
+enabled = false
+
+[[skills.config]]
+path = "{other_skill}"
+enabled = true
+"#,
+        old_v1 = codex_home
+            .join("plugins/cache/openai-primary-runtime/spreadsheets/26.805.11740/skills/spreadsheets/SKILL.md")
+            .display(),
+        old_v2 = codex_home
+            .join("plugins/cache/openai-primary-runtime/spreadsheets/26.1020.11618/skills/spreadsheets/SKILL.md")
+            .display(),
+        other_skill = root.join(".agents/skills/pr/SKILL.md").display(),
+    );
+    fs::write(&config_path, &before).unwrap();
+
+    assert_eq!(
+        super::codex_skill_enabled_for_path(
+            &config_path,
+            &skill_file,
+            Some(&identity.selector_name),
+        ),
+        Some(false)
+    );
+
+    // 2. Write side updates `name = "spreadsheets:Spreadsheets"` and prunes stale version paths.
+    let after = super::render_codex_skill_config_with_plugin(
+        &before,
+        &skill_file,
+        Some((&codex_home, &identity)),
+        false,
+    )
+    .unwrap();
+    assert!(after.contains("name = \"spreadsheets:Spreadsheets\""));
+    assert!(after.contains("enabled = false"));
+    assert!(!after.contains("26.805.11740"));
+    assert!(!after.contains("26.1020.11618"));
+    assert!(!after.contains("26.1130.10127"));
+    assert!(after.contains(".agents/skills/pr/SKILL.md"));
+
+    // 3. Re-enabling flips the same name selector to enabled = true without adding a path entry.
+    let reenabled = super::render_codex_skill_config_with_plugin(
+        &after,
+        &skill_file,
+        Some((&codex_home, &identity)),
+        true,
+    )
+    .unwrap();
+    fs::write(&config_path, &reenabled).unwrap();
+    assert_eq!(
+        super::codex_skill_enabled_for_path(
+            &config_path,
+            &skill_file,
+            Some(&identity.selector_name),
+        ),
+        Some(true)
+    );
+    assert!(!reenabled.contains("26.1130.10127"));
+
+    let _ = fs::remove_dir_all(root);
+}

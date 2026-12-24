@@ -262,6 +262,10 @@ pub(crate) trait AgentProvider: Sync {
         None
     }
 
+    fn skill_dir_is_managed_plugin_cache(&self, _skill_dir: &Path) -> bool {
+        false
+    }
+
     fn plan_skill_visibility(
         &self,
         _skill_dir: &Path,

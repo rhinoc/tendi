@@ -20,7 +20,7 @@ import { Switch } from "../../components/shared/Switch.tsx";
 import { RowActionsMenu } from "../../components/shared/RowActionsMenu.tsx";
 import { SettingsApplicationPicker, type SettingsApplicationOption } from "./SettingsApplicationPicker.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
-import { BackupSettings } from "../skills/BackupView.tsx";
+import { PeerSyncSettings } from "./PeerSyncSettings.tsx";
 import { AddSkillDialog } from "../../views/SkillsView.tsx";
 import {
   exportLogs as exportLogsCommand,
@@ -1202,8 +1202,8 @@ export function SettingsView({ appearance, themePreferences, fontFamily, termina
           </SettingsSection>
           </SettingsGroup>
           <SettingsGroup title="Developer">
-            <SettingsSection title="Sync" className="settingsBackupSection">
-              <BackupSettings onSkillsRestored={onSkillsUpdated} onBeginMutation={onBeginSkillMutation} />
+            <SettingsSection title="Sync">
+              <PeerSyncSettings />
             </SettingsSection>
           <SettingsSection title="Coding helpers">
             <div className="settingsAgentRows">

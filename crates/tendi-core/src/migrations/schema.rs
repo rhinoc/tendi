@@ -373,6 +373,7 @@ pub(super) fn bootstrap(conn: &Connection) -> Result<()> {
         ",
     )?;
     ensure_fs_manifest(conn)?;
+    ensure_peer_sync_tables(conn)?;
     if fs_manifest_missing {
         mark_all_fs_manifest_projections_stale(conn)?;
         conn.execute(
@@ -695,6 +696,54 @@ fn ensure_fs_manifest(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+fn ensure_peer_sync_tables(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS sync_config (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            device_id TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('off', 'main', 'peer')),
+            listen_addr TEXT NOT NULL DEFAULT '0.0.0.0:17890',
+            remote_url TEXT NOT NULL DEFAULT '',
+            sync_token TEXT NOT NULL DEFAULT '',
+            current_rev INTEGER NOT NULL DEFAULT 0,
+            last_synced_at INTEGER,
+            categories_json TEXT NOT NULL DEFAULT '{\"skills\":true,\"mcp\":false,\"rules\":true,\"hooks\":false,\"prompts\":true}',
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS sync_items (
+            entity_id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('skill', 'mcp', 'hook', 'rule', 'prompt')),
+            logical_key TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            metadata_json TEXT NOT NULL,
+            content_sha256 TEXT NOT NULL DEFAULT '',
+            base_sha256 TEXT NOT NULL DEFAULT '',
+            main_rev INTEGER NOT NULL DEFAULT 0,
+            deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+            base_deleted INTEGER NOT NULL DEFAULT 0 CHECK (base_deleted IN (0, 1)),
+            updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_sync_items_kind ON sync_items(kind);
+        CREATE INDEX IF NOT EXISTS idx_sync_items_rev ON sync_items(main_rev);
+        CREATE TABLE IF NOT EXISTS sync_activity (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at INTEGER NOT NULL,
+            direction TEXT NOT NULL CHECK (direction IN ('push', 'pull', 'conflict')),
+            kind TEXT NOT NULL,
+            entity_id TEXT NOT NULL,
+            display_name TEXT NOT NULL,
+            action TEXT NOT NULL,
+            detail TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS sync_exclusions (
+            entity_id TEXT PRIMARY KEY
+        );
+        DELETE FROM app_settings
+         WHERE key = 'skill_backup_config' OR key LIKE 'skill_sync_pull:%';",
+    )?;
+    Ok(())
+}
+
 pub(super) fn rebuild_corrupt_fs_manifest(conn: &Connection) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
@@ -829,6 +878,10 @@ pub(super) fn needs_current_shape(conn: &Connection) -> Result<bool> {
         || !table_exists(conn, "session_scan_empty_sources")?
         || !table_exists(conn, "skill_installation_times")?
         || !table_exists(conn, "fs_manifest")?
+        || !table_exists(conn, "sync_config")?
+        || !table_exists(conn, "sync_items")?
+        || !table_exists(conn, "sync_activity")?
+        || !table_exists(conn, "sync_exclusions")?
         || !column_exists(conn, "scoped_session_search_index", "search_checkpoint")?
         || !column_exists(conn, "scoped_sessions", "cached_input_tokens")?
         || !column_exists(conn, "scoped_sessions", "started_at_ms")?
@@ -883,6 +936,7 @@ pub(super) fn run(conn: &Connection, existing_schema: bool) -> Result<()> {
         CREATE INDEX IF NOT EXISTS idx_skill_installation_times_id
             ON skill_installation_times(installation_id);",
     )?;
+    ensure_peer_sync_tables(conn)?;
     if crate::storage::shared_cache::installed(conn)? {
         crate::storage::shared_cache::refresh_projections(conn)?;
         super::session_skill_index::invalidate_previous_versions(conn)?;

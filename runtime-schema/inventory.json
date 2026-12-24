@@ -3,7 +3,7 @@
   "openrpc": "1.3.2",
   "protocolVersion": 2,
   "schemaVersion": 1,
-  "contractFingerprint": "10916582dbba14b240c4d4d1470b97c68ec12b16f7b294af71920e5f16d1c7d7",
+  "contractFingerprint": "a8f54cb5334501f623650fb3b48a35e912de33d2e9bcbf1308f84537b8bac485",
   "methods": [
     {
       "name": "scan",
@@ -598,7 +598,47 @@
       "execution": "read"
     },
     {
-      "name": "skills_backup_status",
+      "name": "peer_sync_status",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop",
+        "cli"
+      ],
+      "execution": "read"
+    },
+    {
+      "name": "peer_sync_configure",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop",
+        "cli"
+      ],
+      "execution": "write"
+    },
+    {
+      "name": "peer_sync_test_connection",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop",
+        "cli"
+      ],
+      "execution": "read"
+    },
+    {
+      "name": "peer_sync_discover",
+      "owner": "daemon",
+      "wire": "jsonrpc",
+      "clients": [
+        "desktop",
+        "cli"
+      ],
+      "execution": "read"
+    },
+    {
+      "name": "peer_sync_catalog",
       "owner": "daemon",
       "wire": "jsonrpc",
       "clients": [
@@ -607,83 +647,12 @@
       "execution": "read"
     },
     {
-      "name": "skills_backup_configure",
+      "name": "peer_sync_trigger",
       "owner": "daemon",
       "wire": "jsonrpc",
       "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_sync",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_now",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_versions",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "read"
-    },
-    {
-      "name": "skills_backup_pull",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_restore",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_adopt",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_adopt_many",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
-      ],
-      "execution": "write"
-    },
-    {
-      "name": "skills_backup_disconnect",
-      "owner": "daemon",
-      "wire": "jsonrpc",
-      "clients": [
-        "desktop"
+        "desktop",
+        "cli"
       ],
       "execution": "write"
     },
@@ -1093,6 +1062,15 @@
       "replay": false
     },
     {
+      "name": "sync://changed",
+      "wire": "sse",
+      "clients": [
+        "desktop"
+      ],
+      "revisioned": false,
+      "replay": false
+    },
+    {
       "name": "tendi://update-available",
       "wire": "tauri",
       "clients": [
@@ -1138,6 +1116,12 @@
       "mcp_probe",
       "mcp_set_enabled",
       "mcp_set_enabled_many",
+      "peer_sync_catalog",
+      "peer_sync_configure",
+      "peer_sync_discover",
+      "peer_sync_status",
+      "peer_sync_test_connection",
+      "peer_sync_trigger",
       "project_scan_scopes_list",
       "project_scan_scopes_save",
       "projects_list",
@@ -1179,16 +1163,6 @@
       "skill_session_links",
       "skills_add",
       "skills_add_preview_read",
-      "skills_backup_adopt",
-      "skills_backup_adopt_many",
-      "skills_backup_configure",
-      "skills_backup_disconnect",
-      "skills_backup_now",
-      "skills_backup_pull",
-      "skills_backup_restore",
-      "skills_backup_status",
-      "skills_backup_sync",
-      "skills_backup_versions",
       "skills_create",
       "skills_delete_many",
       "skills_distribute",
@@ -1236,17 +1210,14 @@
       "bundled_skill_install",
       "hooks_list",
       "mcp_list",
+      "peer_sync_configure",
+      "peer_sync_discover",
+      "peer_sync_status",
+      "peer_sync_test_connection",
+      "peer_sync_trigger",
       "rules_list",
       "scan",
       "skills_add",
-      "skills_backup_adopt",
-      "skills_backup_configure",
-      "skills_backup_disconnect",
-      "skills_backup_now",
-      "skills_backup_pull",
-      "skills_backup_restore",
-      "skills_backup_status",
-      "skills_backup_versions",
       "skills_distribute",
       "skills_set",
       "skills_update",
@@ -1292,6 +1263,12 @@
       "mcp_set_enabled_many",
       "open_in_editor",
       "open_url",
+      "peer_sync_catalog",
+      "peer_sync_configure",
+      "peer_sync_discover",
+      "peer_sync_status",
+      "peer_sync_test_connection",
+      "peer_sync_trigger",
       "project_scan_scopes_list",
       "project_scan_scopes_save",
       "projects_list",
@@ -1334,12 +1311,6 @@
       "skill_session_links",
       "skills_add",
       "skills_add_preview_read",
-      "skills_backup_configure",
-      "skills_backup_disconnect",
-      "skills_backup_now",
-      "skills_backup_pull",
-      "skills_backup_restore",
-      "skills_backup_status",
       "skills_create",
       "skills_delete_many",
       "skills_distribute",
@@ -1364,7 +1335,8 @@
       "sessions://ownership",
       "sessions://scan",
       "skills://changed",
-      "skills://updates"
+      "skills://updates",
+      "sync://changed"
     ]
   }
 }

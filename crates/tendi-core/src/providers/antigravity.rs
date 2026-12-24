@@ -601,19 +601,42 @@ impl AgentProvider for AntigravityProvider {
             token_usage: true,
             reasoning_tokens: false,
             explicit_runs: false,
-            duration: false,
+            duration: true,
             rate_limit_history: false,
         }
     }
 
     fn analytics_parser_version(&self) -> u32 {
-        // Reindex cached usage with the current model attribution rules.
-        crate::analytics::ANALYTICS_PARSER_VERSION + 2
+        // Reindex cached usage with turn, abort, compaction, tool, and model attribution rules.
+        crate::analytics::ANALYTICS_PARSER_VERSION + 3
     }
 
     fn analytics_infers_single_model(&self) -> bool {
         // Checkpoints may report usage without identifying their model.
         false
+    }
+
+    fn analytics_cost(
+        &self,
+        model: &str,
+        usage: crate::analytics::AnalyticsTokenUsage,
+    ) -> Option<crate::analytics::AnalyticsCost> {
+        crate::analytics::model_pricing::pricing_for_provider_model("google", model)
+            .or_else(|| crate::analytics::model_pricing::pricing_for_unambiguous_model(model))
+            .map(|pricing| crate::analytics::cost::calculate(usage, pricing))
+    }
+
+    fn analytics_pricing_revision(&self, model: &str) -> Option<String> {
+        crate::analytics::model_pricing::pricing_revision_for_provider_model("google", model)
+            .filter(|rev| rev != "unpriced")
+            .or_else(|| {
+                crate::analytics::model_pricing::pricing_revision_for_unambiguous_model(model)
+            })
+            .or_else(|| {
+                crate::analytics::model_pricing::pricing_revision_for_provider_model(
+                    "google", model,
+                )
+            })
     }
 
     fn parse_analytics_line(&self, line: &str, record: &mut SessionAnalyticsRecord) {

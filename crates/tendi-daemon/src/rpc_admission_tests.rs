@@ -122,12 +122,7 @@ fn skill_add_admission_includes_skills_cli_lock_resource() {
 
 #[test]
 fn cache_owned_skill_operations_do_not_pre_refresh_the_projection() {
-    for method in [
-        "skills_refresh",
-        "skills_updates",
-        "skills_backup_now",
-        "skills_backup_status",
-    ] {
+    for method in ["skills_refresh", "skills_updates", "peer_sync_status"] {
         assert!(
             projection_dependencies(method).is_empty(),
             "{method} should own its cache/refresh policy"

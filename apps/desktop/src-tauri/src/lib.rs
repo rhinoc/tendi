@@ -1260,6 +1260,14 @@ pub fn run() {
             let setup_started = Instant::now();
             app.set_activation_policy(ActivationPolicy::Regular);
             let cwd = active_cwd().map_err(std::io::Error::other)?;
+            let database_path = tendi_core::storage::default_db_path()
+                .map_err(|error| std::io::Error::other(format!("{error:#}")))?;
+            if database_storage::apply_pending_reset(&database_path)? {
+                tendi_core::logging::global().warn(
+                    "database reset completed",
+                    serde_json::json!({ "database": database_path }),
+                );
+            }
             app.manage(DaemonState {
                 daemon: Arc::new(tendi_daemon::Daemon::new(cwd.clone())),
                 subscriptions: Mutex::new(HashMap::new()),
@@ -1279,16 +1287,6 @@ pub fn run() {
                 .name("tendi-startup-storage".to_string())
                 .spawn(move || {
                     let result = (|| -> Result<_, String> {
-                        let database_path = tendi_core::storage::default_db_path()
-                            .map_err(|error| format!("{error:#}"))?;
-                        if database_storage::apply_pending_reset(&database_path)
-                            .map_err(|error| format!("{error:#}"))?
-                        {
-                            tendi_core::logging::global().warn(
-                                "database reset completed",
-                                serde_json::json!({ "database": database_path }),
-                            );
-                        }
                         let store_started = Instant::now();
                         let startup_store = tendi_core::storage::Store::open_default()
                             .map_err(|error| format!("{error:#}"))?;

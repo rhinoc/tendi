@@ -244,46 +244,30 @@ pub trait RuntimeHandler {
         &self,
         request: runtime_schema::SkillsTargetsRequest,
     ) -> Result<runtime_schema::SkillsTargetsResponse, DaemonError>;
-    fn skills_backup_status(
+    fn peer_sync_status(
         &self,
-        request: runtime_schema::SkillsBackupStatusRequest,
-    ) -> Result<runtime_schema::SkillsBackupStatusResponse, DaemonError>;
-    fn skills_backup_configure(
+        request: runtime_schema::PeerSyncStatusRequest,
+    ) -> Result<runtime_schema::PeerSyncStatusResponse, DaemonError>;
+    fn peer_sync_configure(
         &self,
-        request: runtime_schema::SkillsBackupConfigureRequest,
-    ) -> Result<runtime_schema::SkillsBackupConfigureResponse, DaemonError>;
-    fn skills_backup_sync(
+        request: runtime_schema::PeerSyncConfigureRequest,
+    ) -> Result<runtime_schema::PeerSyncConfigureResponse, DaemonError>;
+    fn peer_sync_test_connection(
         &self,
-        request: runtime_schema::SkillsBackupSyncRequest,
-    ) -> Result<runtime_schema::SkillsBackupSyncResponse, DaemonError>;
-    fn skills_backup_now(
+        request: runtime_schema::PeerSyncTestConnectionRequest,
+    ) -> Result<runtime_schema::PeerSyncTestConnectionResponse, DaemonError>;
+    fn peer_sync_discover(
         &self,
-        request: runtime_schema::SkillsBackupNowRequest,
-    ) -> Result<runtime_schema::SkillsBackupNowResponse, DaemonError>;
-    fn skills_backup_versions(
+        request: runtime_schema::PeerSyncDiscoverRequest,
+    ) -> Result<runtime_schema::PeerSyncDiscoverResponse, DaemonError>;
+    fn peer_sync_catalog(
         &self,
-        request: runtime_schema::SkillsBackupVersionsRequest,
-    ) -> Result<runtime_schema::SkillsBackupVersionsResponse, DaemonError>;
-    fn skills_backup_pull(
+        request: runtime_schema::PeerSyncCatalogRequest,
+    ) -> Result<runtime_schema::PeerSyncCatalogResponse, DaemonError>;
+    fn peer_sync_trigger(
         &self,
-        request: runtime_schema::SkillsBackupPullRequest,
-    ) -> Result<runtime_schema::SkillsBackupPullResponse, DaemonError>;
-    fn skills_backup_restore(
-        &self,
-        request: runtime_schema::SkillsBackupRestoreRequest,
-    ) -> Result<runtime_schema::SkillsBackupRestoreResponse, DaemonError>;
-    fn skills_backup_adopt(
-        &self,
-        request: runtime_schema::SkillsBackupAdoptRequest,
-    ) -> Result<runtime_schema::SkillsBackupAdoptResponse, DaemonError>;
-    fn skills_backup_adopt_many(
-        &self,
-        request: runtime_schema::SkillsBackupAdoptManyRequest,
-    ) -> Result<runtime_schema::SkillsBackupAdoptManyResponse, DaemonError>;
-    fn skills_backup_disconnect(
-        &self,
-        request: runtime_schema::SkillsBackupDisconnectRequest,
-    ) -> Result<runtime_schema::SkillsBackupDisconnectResponse, DaemonError>;
+        request: runtime_schema::PeerSyncTriggerRequest,
+    ) -> Result<runtime_schema::PeerSyncTriggerResponse, DaemonError>;
     fn skills_create(
         &self,
         request: runtime_schema::SkillsCreateRequest,
@@ -1540,13 +1524,13 @@ impl RuntimeHandler for Daemon {
             )
         })
     }
-    fn skills_backup_status(
+    fn peer_sync_status(
         &self,
-        request: runtime_schema::SkillsBackupStatusRequest,
-    ) -> Result<runtime_schema::SkillsBackupStatusResponse, DaemonError> {
+        request: runtime_schema::PeerSyncStatusRequest,
+    ) -> Result<runtime_schema::PeerSyncStatusResponse, DaemonError> {
         let result = {
             let _ = request;
-            Daemon::skills_backup_status(self)
+            Daemon::peer_sync_status(self)
         }?;
         let result = serde_json::to_value(result).map_err(|error| {
             DaemonError::new(
@@ -1561,11 +1545,11 @@ impl RuntimeHandler for Daemon {
             )
         })
     }
-    fn skills_backup_configure(
+    fn peer_sync_configure(
         &self,
-        request: runtime_schema::SkillsBackupConfigureRequest,
-    ) -> Result<runtime_schema::SkillsBackupConfigureResponse, DaemonError> {
-        let result = { Daemon::skills_backup_configure(self, request) }?;
+        request: runtime_schema::PeerSyncConfigureRequest,
+    ) -> Result<runtime_schema::PeerSyncConfigureResponse, DaemonError> {
+        let result = { Daemon::peer_sync_configure(self, request) }?;
         let result = serde_json::to_value(result).map_err(|error| {
             DaemonError::new(
                 "CONTRACT_VIOLATION",
@@ -1579,13 +1563,31 @@ impl RuntimeHandler for Daemon {
             )
         })
     }
-    fn skills_backup_sync(
+    fn peer_sync_test_connection(
         &self,
-        request: runtime_schema::SkillsBackupSyncRequest,
-    ) -> Result<runtime_schema::SkillsBackupSyncResponse, DaemonError> {
+        request: runtime_schema::PeerSyncTestConnectionRequest,
+    ) -> Result<runtime_schema::PeerSyncTestConnectionResponse, DaemonError> {
+        let result = { Daemon::peer_sync_test_connection(self, request) }?;
+        let result = serde_json::to_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response encode failed: {error}"),
+            )
+        })?;
+        serde_json::from_value(result).map_err(|error| {
+            DaemonError::new(
+                "CONTRACT_VIOLATION",
+                format!("generated response decode failed: {error}"),
+            )
+        })
+    }
+    fn peer_sync_discover(
+        &self,
+        request: runtime_schema::PeerSyncDiscoverRequest,
+    ) -> Result<runtime_schema::PeerSyncDiscoverResponse, DaemonError> {
         let result = {
             let _ = request;
-            Daemon::skills_backup_sync(self)
+            Daemon::peer_sync_discover(self)
         }?;
         let result = serde_json::to_value(result).map_err(|error| {
             DaemonError::new(
@@ -1600,13 +1602,13 @@ impl RuntimeHandler for Daemon {
             )
         })
     }
-    fn skills_backup_now(
+    fn peer_sync_catalog(
         &self,
-        request: runtime_schema::SkillsBackupNowRequest,
-    ) -> Result<runtime_schema::SkillsBackupNowResponse, DaemonError> {
+        request: runtime_schema::PeerSyncCatalogRequest,
+    ) -> Result<runtime_schema::PeerSyncCatalogResponse, DaemonError> {
         let result = {
             let _ = request;
-            Daemon::skills_backup_now(self)
+            Daemon::peer_sync_catalog(self)
         }?;
         let result = serde_json::to_value(result).map_err(|error| {
             DaemonError::new(
@@ -1621,103 +1623,13 @@ impl RuntimeHandler for Daemon {
             )
         })
     }
-    fn skills_backup_versions(
+    fn peer_sync_trigger(
         &self,
-        request: runtime_schema::SkillsBackupVersionsRequest,
-    ) -> Result<runtime_schema::SkillsBackupVersionsResponse, DaemonError> {
-        let result = { Daemon::skills_backup_versions(self, request) }?;
-        let result = serde_json::to_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response encode failed: {error}"),
-            )
-        })?;
-        serde_json::from_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response decode failed: {error}"),
-            )
-        })
-    }
-    fn skills_backup_pull(
-        &self,
-        request: runtime_schema::SkillsBackupPullRequest,
-    ) -> Result<runtime_schema::SkillsBackupPullResponse, DaemonError> {
-        let result = { Daemon::skills_backup_pull(self, request) }?;
-        let result = serde_json::to_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response encode failed: {error}"),
-            )
-        })?;
-        serde_json::from_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response decode failed: {error}"),
-            )
-        })
-    }
-    fn skills_backup_restore(
-        &self,
-        request: runtime_schema::SkillsBackupRestoreRequest,
-    ) -> Result<runtime_schema::SkillsBackupRestoreResponse, DaemonError> {
-        let result = { Daemon::skills_backup_restore(self, request) }?;
-        let result = serde_json::to_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response encode failed: {error}"),
-            )
-        })?;
-        serde_json::from_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response decode failed: {error}"),
-            )
-        })
-    }
-    fn skills_backup_adopt(
-        &self,
-        request: runtime_schema::SkillsBackupAdoptRequest,
-    ) -> Result<runtime_schema::SkillsBackupAdoptResponse, DaemonError> {
-        let result = { Daemon::skills_backup_adopt(self, request) }?;
-        let result = serde_json::to_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response encode failed: {error}"),
-            )
-        })?;
-        serde_json::from_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response decode failed: {error}"),
-            )
-        })
-    }
-    fn skills_backup_adopt_many(
-        &self,
-        request: runtime_schema::SkillsBackupAdoptManyRequest,
-    ) -> Result<runtime_schema::SkillsBackupAdoptManyResponse, DaemonError> {
-        let result = { Daemon::skills_backup_adopt_many(self, request) }?;
-        let result = serde_json::to_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response encode failed: {error}"),
-            )
-        })?;
-        serde_json::from_value(result).map_err(|error| {
-            DaemonError::new(
-                "CONTRACT_VIOLATION",
-                format!("generated response decode failed: {error}"),
-            )
-        })
-    }
-    fn skills_backup_disconnect(
-        &self,
-        request: runtime_schema::SkillsBackupDisconnectRequest,
-    ) -> Result<runtime_schema::SkillsBackupDisconnectResponse, DaemonError> {
+        request: runtime_schema::PeerSyncTriggerRequest,
+    ) -> Result<runtime_schema::PeerSyncTriggerResponse, DaemonError> {
         let result = {
             let _ = request;
-            Daemon::skills_backup_disconnect(self)
+            Daemon::peer_sync_trigger(self)
         }?;
         let result = serde_json::to_value(result).map_err(|error| {
             DaemonError::new(
@@ -3076,15 +2988,15 @@ macro_rules! runtime_dispatch {
                     )
                 })
             }
-            "skills_backup_status" => {
-                let request: runtime_schema::SkillsBackupStatusRequest =
+            "peer_sync_status" => {
+                let request: runtime_schema::PeerSyncStatusRequest =
                     serde_json::from_value($args.clone()).map_err(|error| {
                         DaemonError::new(
                             "INVALID_PARAMS",
                             format!("generated request decode failed: {error}"),
                         )
                     })?;
-                let result = RuntimeHandler::skills_backup_status($daemon, request)?;
+                let result = RuntimeHandler::peer_sync_status($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",
@@ -3092,15 +3004,15 @@ macro_rules! runtime_dispatch {
                     )
                 })
             }
-            "skills_backup_configure" => {
-                let request: runtime_schema::SkillsBackupConfigureRequest =
+            "peer_sync_configure" => {
+                let request: runtime_schema::PeerSyncConfigureRequest =
                     serde_json::from_value($args.clone()).map_err(|error| {
                         DaemonError::new(
                             "INVALID_PARAMS",
                             format!("generated request decode failed: {error}"),
                         )
                     })?;
-                let result = RuntimeHandler::skills_backup_configure($daemon, request)?;
+                let result = RuntimeHandler::peer_sync_configure($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",
@@ -3108,15 +3020,15 @@ macro_rules! runtime_dispatch {
                     )
                 })
             }
-            "skills_backup_sync" => {
-                let request: runtime_schema::SkillsBackupSyncRequest =
+            "peer_sync_test_connection" => {
+                let request: runtime_schema::PeerSyncTestConnectionRequest =
                     serde_json::from_value($args.clone()).map_err(|error| {
                         DaemonError::new(
                             "INVALID_PARAMS",
                             format!("generated request decode failed: {error}"),
                         )
                     })?;
-                let result = RuntimeHandler::skills_backup_sync($daemon, request)?;
+                let result = RuntimeHandler::peer_sync_test_connection($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",
@@ -3124,15 +3036,15 @@ macro_rules! runtime_dispatch {
                     )
                 })
             }
-            "skills_backup_now" => {
-                let request: runtime_schema::SkillsBackupNowRequest =
+            "peer_sync_discover" => {
+                let request: runtime_schema::PeerSyncDiscoverRequest =
                     serde_json::from_value($args.clone()).map_err(|error| {
                         DaemonError::new(
                             "INVALID_PARAMS",
                             format!("generated request decode failed: {error}"),
                         )
                     })?;
-                let result = RuntimeHandler::skills_backup_now($daemon, request)?;
+                let result = RuntimeHandler::peer_sync_discover($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",
@@ -3140,15 +3052,15 @@ macro_rules! runtime_dispatch {
                     )
                 })
             }
-            "skills_backup_versions" => {
-                let request: runtime_schema::SkillsBackupVersionsRequest =
+            "peer_sync_catalog" => {
+                let request: runtime_schema::PeerSyncCatalogRequest =
                     serde_json::from_value($args.clone()).map_err(|error| {
                         DaemonError::new(
                             "INVALID_PARAMS",
                             format!("generated request decode failed: {error}"),
                         )
                     })?;
-                let result = RuntimeHandler::skills_backup_versions($daemon, request)?;
+                let result = RuntimeHandler::peer_sync_catalog($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",
@@ -3156,79 +3068,15 @@ macro_rules! runtime_dispatch {
                     )
                 })
             }
-            "skills_backup_pull" => {
-                let request: runtime_schema::SkillsBackupPullRequest =
+            "peer_sync_trigger" => {
+                let request: runtime_schema::PeerSyncTriggerRequest =
                     serde_json::from_value($args.clone()).map_err(|error| {
                         DaemonError::new(
                             "INVALID_PARAMS",
                             format!("generated request decode failed: {error}"),
                         )
                     })?;
-                let result = RuntimeHandler::skills_backup_pull($daemon, request)?;
-                serde_json::to_value(result).map_err(|error| {
-                    DaemonError::new(
-                        "CONTRACT_VIOLATION",
-                        format!("generated response encode failed: {error}"),
-                    )
-                })
-            }
-            "skills_backup_restore" => {
-                let request: runtime_schema::SkillsBackupRestoreRequest =
-                    serde_json::from_value($args.clone()).map_err(|error| {
-                        DaemonError::new(
-                            "INVALID_PARAMS",
-                            format!("generated request decode failed: {error}"),
-                        )
-                    })?;
-                let result = RuntimeHandler::skills_backup_restore($daemon, request)?;
-                serde_json::to_value(result).map_err(|error| {
-                    DaemonError::new(
-                        "CONTRACT_VIOLATION",
-                        format!("generated response encode failed: {error}"),
-                    )
-                })
-            }
-            "skills_backup_adopt" => {
-                let request: runtime_schema::SkillsBackupAdoptRequest =
-                    serde_json::from_value($args.clone()).map_err(|error| {
-                        DaemonError::new(
-                            "INVALID_PARAMS",
-                            format!("generated request decode failed: {error}"),
-                        )
-                    })?;
-                let result = RuntimeHandler::skills_backup_adopt($daemon, request)?;
-                serde_json::to_value(result).map_err(|error| {
-                    DaemonError::new(
-                        "CONTRACT_VIOLATION",
-                        format!("generated response encode failed: {error}"),
-                    )
-                })
-            }
-            "skills_backup_adopt_many" => {
-                let request: runtime_schema::SkillsBackupAdoptManyRequest =
-                    serde_json::from_value($args.clone()).map_err(|error| {
-                        DaemonError::new(
-                            "INVALID_PARAMS",
-                            format!("generated request decode failed: {error}"),
-                        )
-                    })?;
-                let result = RuntimeHandler::skills_backup_adopt_many($daemon, request)?;
-                serde_json::to_value(result).map_err(|error| {
-                    DaemonError::new(
-                        "CONTRACT_VIOLATION",
-                        format!("generated response encode failed: {error}"),
-                    )
-                })
-            }
-            "skills_backup_disconnect" => {
-                let request: runtime_schema::SkillsBackupDisconnectRequest =
-                    serde_json::from_value($args.clone()).map_err(|error| {
-                        DaemonError::new(
-                            "INVALID_PARAMS",
-                            format!("generated request decode failed: {error}"),
-                        )
-                    })?;
-                let result = RuntimeHandler::skills_backup_disconnect($daemon, request)?;
+                let result = RuntimeHandler::peer_sync_trigger($daemon, request)?;
                 serde_json::to_value(result).map_err(|error| {
                     DaemonError::new(
                         "CONTRACT_VIOLATION",

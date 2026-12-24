@@ -117,3 +117,43 @@ fn discovers_app_cli_and_t3_acp_session_sources() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn parses_antigravity_runs_tools_skills_aborts_and_compactions() {
+    let mut record = crate::analytics::SessionAnalyticsRecord {
+        analytics: crate::analytics::SessionAnalytics {
+            session_id: "agy-1".to_string(),
+            agent: crate::skills::AgentKind::Antigravity,
+            session_path: PathBuf::from("/tmp/agy-1.jsonl"),
+            ..Default::default()
+        },
+        state: Default::default(),
+        file_mtime: 0,
+        file_size: 0,
+    };
+    let lines = [
+        r#"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-11T10:00:00Z","content":"fix bug"}"#,
+        r#"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-11T10:00:01Z","model":"gemini-4-neon-high","input_tokens":1000,"cache_read_tokens":500,"output_tokens":100,"tool_calls":[{"name":"read_file","args":{"Path":"/Users/ryan/.agents/skills/pr/SKILL.md"}}]}"#,
+        r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-11T10:00:08Z","model":"gemini-4-neon-high","input_tokens":200,"cache_read_tokens":1000,"output_tokens":50,"content":"Done."}"#,
+        r##"{"step_index":3,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","created_at":"2026-12-11T10:01:00Z","input_tokens":100,"cache_read_tokens":400,"output_tokens":40,"content":"# Resuming from a compaction"}"##,
+        r#"{"step_index":4,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-11T10:02:00Z","content":"second turn"}"#,
+        r#"{"step_index":5,"source":"MODEL","type":"GENERIC","status":"CANCELED","created_at":"2026-12-11T10:02:05Z","content":"Step was canceled"}"#,
+    ];
+    for line in lines {
+        parse_analytics_line(line, &mut record);
+    }
+
+    assert_eq!(record.analytics.responses.len(), 3);
+    assert_eq!(record.analytics.runs.len(), 2);
+    assert!(record.analytics.runs[0].completed);
+    assert_eq!(record.analytics.runs[0].start, "2026-12-11T10:00:00Z");
+    assert_eq!(record.analytics.runs[0].end, "2026-12-11T10:00:08Z");
+    assert_eq!(record.analytics.runs[0].model, "gemini-4-neon-high");
+    assert!(!record.analytics.runs[1].completed);
+    assert_eq!(record.analytics.tools.len(), 1);
+    assert_eq!(record.analytics.tools[0].name, "read_file");
+    assert_eq!(record.analytics.skills.len(), 1);
+    assert_eq!(record.analytics.skills[0].name, "pr");
+    assert_eq!(record.analytics.compactions, vec!["2026-12-11T10:01:00Z"]);
+    assert_eq!(record.analytics.aborts, vec!["2026-12-11T10:02:05Z"]);
+}

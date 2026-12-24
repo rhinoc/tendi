@@ -12,6 +12,8 @@ Prefer JSON output for agent-driven reads. Never edit Tendi's SQLite database di
 
 - Identify this session or read its conversation so far: follow **Current session**.
 - Find earlier work or answer a question about past work: follow **Recall a session**.
+- Aggregate usage, cost, tool/skill rankings, or friction metrics across sessions: follow
+  **Analyze sessions**.
 - Inspect installed skills: follow **Inspect skills**.
 - Install a third-party skill: follow **Install skills**.
 - Change visibility, wrap, update, or link skills: follow **Change skills**.
@@ -108,6 +110,32 @@ JSONL transcript. Hook-only session variables are not guaranteed to reach the sh
 
 Use `tendi sessions list --json` for the existing inventory listing. Use the session's
 native resume command only when the user asks to continue it.
+
+## Analyze sessions
+
+Aggregate indexed session analytics across workspaces (deduplicated by session identity,
+independent of the shell cwd):
+
+```text
+tendi sessions stats --days 30 --json
+tendi sessions stats --all --by month --rank-sessions aborts --top 20 --json
+tendi sessions stats --since 2026-01-01 --until 2026-12-31 --cwd /path/to/repo --json
+```
+
+Controls:
+- `--days <N>` (default 30), `--since <YYYY-MM-DD>` (inclusive), `--until <YYYY-MM-DD>`
+  (exclusive), or `--all` for full history. Dates use local calendar days.
+- `--agent codex|cursor|claude|antigravity` and repeatable `--cwd <path>` (`--cwd-exact`)
+  filter the corpus.
+- `--by day|week|month` adds a chronological `timeline` array (omitted by default to keep
+  output compact).
+- `--top <N>` (default 20) bounds `byModel`, `byProject`, `tools`, `skills`, and `topSessions`.
+- `--rank-sessions tokens|cost|aborts|compactions|duration|runs` sorts `topSessions` so you
+  can drill into specific sessions with `tendi sessions transcript --session <id> --json`.
+- `--refresh` scans provider sources and analyzes missing/stale transcripts before querying.
+
+The JSON output contains `generatedAt`, `window`, `coverage`, `summary`, `byAgent`, `byModel`,
+`byProject`, `tools`, `skills`, `topSessions`, optional `timeline`, and `warnings`.
 
 ## Inspect skills
 

@@ -143,10 +143,10 @@ for (const needle of ["collect_generic_item", "generic_tool_payloads", "AgentTra
   rejectText(transcript, needle, "provider parser naming");
 }
 rejectText(daemon, "store.list_skills()", "daemon workspace reads");
-const backupStatusMetadata = generatedContracts.slice(
-  generatedContracts.indexOf('"skills_backup_status" => Some(CommandMetadata {'),
-  generatedContracts.indexOf('"skills_backup_configure" => Some(CommandMetadata {'),
+const peerSyncStatusMetadata = generatedContracts.slice(
+  generatedContracts.indexOf('"peer_sync_status" => Some(CommandMetadata {'),
+  generatedContracts.indexOf('"peer_sync_configure" => Some(CommandMetadata {'),
 );
-requireText(backupStatusMetadata, 'serialized_write: true', "serialized backup projection read");
+requireText(peerSyncStatusMetadata, 'serialized_write: false', "peer sync status is a pure read");
 
 console.log("architecture boundary checks passed");

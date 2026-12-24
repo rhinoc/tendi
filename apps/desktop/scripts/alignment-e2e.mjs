@@ -2459,8 +2459,25 @@ try {
         };
       }
       if (command === "skills_list") return report.skills.skills;
-      if (command === "skills_backup_status") return { config: null, statuses: [], versions: [] };
-      if (command === "skills_backup_sync") return null;
+      if (command === "peer_sync_status") return {
+        config: {
+          deviceId: "dev-e2e-mock",
+          role: "off",
+          listenAddr: "0.0.0.0:17890",
+          remoteUrl: "",
+          syncToken: "",
+          currentRev: 0,
+          categories: { skills: true, mcp: false, rules: true, hooks: false, prompts: true },
+          excludedIds: [],
+        },
+        runtime: {
+          state: "off",
+          connectedPeers: 0,
+          trackedItems: 0,
+          endpoints: [],
+        },
+        activity: [],
+      };
       if (command === "projects_list") return [
         {
           id: "project-1",

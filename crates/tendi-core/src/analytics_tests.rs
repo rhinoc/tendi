@@ -717,7 +717,7 @@ fn overview_groups_cost_and_usage_by_project() {
             responses: vec![AnalyticsResponseUsage {
                 index: 1,
                 timestamp,
-                model: "gpt-5".to_string(),
+                model: "gpt-5.4".to_string(),
                 usage,
                 cumulative: usage,
             }],

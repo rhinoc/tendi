@@ -90,16 +90,12 @@ export class RuntimeClient {
   async sessionTranscriptLocator(request: RequestFor<"session_transcript_locator">): Promise<ResponseFor<"session_transcript_locator">> { return this.call("session_transcript_locator", request); }
   async sessionTranscriptSearch(request: RequestFor<"session_transcript_search">): Promise<ResponseFor<"session_transcript_search">> { return this.call("session_transcript_search", request); }
   async skillsTargets(request: RequestFor<"skills_targets">): Promise<ResponseFor<"skills_targets">> { return this.call("skills_targets", request); }
-  async skillsBackupStatus(request: RequestFor<"skills_backup_status">): Promise<ResponseFor<"skills_backup_status">> { return this.call("skills_backup_status", request); }
-  async skillsBackupConfigure(request: RequestFor<"skills_backup_configure">): Promise<ResponseFor<"skills_backup_configure">> { return this.call("skills_backup_configure", request); }
-  async skillsBackupSync(request: RequestFor<"skills_backup_sync">): Promise<ResponseFor<"skills_backup_sync">> { return this.call("skills_backup_sync", request); }
-  async skillsBackupNow(request: RequestFor<"skills_backup_now">): Promise<ResponseFor<"skills_backup_now">> { return this.call("skills_backup_now", request); }
-  async skillsBackupVersions(request: RequestFor<"skills_backup_versions">): Promise<ResponseFor<"skills_backup_versions">> { return this.call("skills_backup_versions", request); }
-  async skillsBackupPull(request: RequestFor<"skills_backup_pull">): Promise<ResponseFor<"skills_backup_pull">> { return this.call("skills_backup_pull", request); }
-  async skillsBackupRestore(request: RequestFor<"skills_backup_restore">): Promise<ResponseFor<"skills_backup_restore">> { return this.call("skills_backup_restore", request); }
-  async skillsBackupAdopt(request: RequestFor<"skills_backup_adopt">): Promise<ResponseFor<"skills_backup_adopt">> { return this.call("skills_backup_adopt", request); }
-  async skillsBackupAdoptMany(request: RequestFor<"skills_backup_adopt_many">): Promise<ResponseFor<"skills_backup_adopt_many">> { return this.call("skills_backup_adopt_many", request); }
-  async skillsBackupDisconnect(request: RequestFor<"skills_backup_disconnect">): Promise<ResponseFor<"skills_backup_disconnect">> { return this.call("skills_backup_disconnect", request); }
+  async peerSyncStatus(request: RequestFor<"peer_sync_status">): Promise<ResponseFor<"peer_sync_status">> { return this.call("peer_sync_status", request); }
+  async peerSyncConfigure(request: RequestFor<"peer_sync_configure">): Promise<ResponseFor<"peer_sync_configure">> { return this.call("peer_sync_configure", request); }
+  async peerSyncTestConnection(request: RequestFor<"peer_sync_test_connection">): Promise<ResponseFor<"peer_sync_test_connection">> { return this.call("peer_sync_test_connection", request); }
+  async peerSyncDiscover(request: RequestFor<"peer_sync_discover">): Promise<ResponseFor<"peer_sync_discover">> { return this.call("peer_sync_discover", request); }
+  async peerSyncCatalog(request: RequestFor<"peer_sync_catalog">): Promise<ResponseFor<"peer_sync_catalog">> { return this.call("peer_sync_catalog", request); }
+  async peerSyncTrigger(request: RequestFor<"peer_sync_trigger">): Promise<ResponseFor<"peer_sync_trigger">> { return this.call("peer_sync_trigger", request); }
   async skillsCreate(request: RequestFor<"skills_create">): Promise<ResponseFor<"skills_create">> { return this.call("skills_create", request); }
   async skillsAdd(request: RequestFor<"skills_add">): Promise<ResponseFor<"skills_add">> { return this.call("skills_add", request); }
   async skillsAddPreviewRead(request: RequestFor<"skills_add_preview_read">): Promise<ResponseFor<"skills_add_preview_read">> { return this.call("skills_add_preview_read", request); }

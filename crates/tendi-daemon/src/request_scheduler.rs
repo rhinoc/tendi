@@ -605,11 +605,9 @@ pub(crate) fn workload(method: &str) -> Option<Workload> {
         | "skills_update"
         | "skills_update_many"
         | "skills_marketplace_search"
-        | "skills_backup_configure"
-        | "skills_backup_now"
-        | "skills_backup_restore"
-        | "skills_backup_sync"
-        | "skills_backup_versions" => Some(Workload::ExternalIo),
+        | "peer_sync_test_connection"
+        | "peer_sync_discover"
+        | "peer_sync_trigger" => Some(Workload::ExternalIo),
         "session_transcript" | "session_transcript_locator" | "session_transcript_search" => {
             Some(Workload::Interactive)
         }

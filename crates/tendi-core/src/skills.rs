@@ -8707,15 +8707,17 @@ fn plan_skill_visibility_at_path(
     if !crate::providers::agent_provider(agent).supports_skill_visibility() {
         return Ok(Vec::new());
     }
-    let frontmatter_agents = skill_visibility_frontmatter_agents(agent);
     let mut changes = Vec::new();
-    let frontmatter_change = plan_skill_frontmatter_for_agents(
-        skill_dir.join("SKILL.md"),
-        &frontmatter_agents,
-        visibility,
-    )?;
-    if frontmatter_change.before.as_deref() != Some(frontmatter_change.after.as_str()) {
-        changes.push(frontmatter_change);
+    if !crate::providers::agent_provider(agent).skill_dir_is_managed_plugin_cache(skill_dir) {
+        let frontmatter_agents = skill_visibility_frontmatter_agents(agent);
+        let frontmatter_change = plan_skill_frontmatter_for_agents(
+            skill_dir.join("SKILL.md"),
+            &frontmatter_agents,
+            visibility,
+        )?;
+        if frontmatter_change.before.as_deref() != Some(frontmatter_change.after.as_str()) {
+            changes.push(frontmatter_change);
+        }
     }
     changes.extend(
         crate::providers::agent_provider(agent).plan_skill_visibility(

@@ -813,275 +813,173 @@ fn sessions_scan_start_marks_current_scan_as_not_started() {
 }
 
 #[test]
-fn legacy_background_sync_does_not_publish_a_receiving_devices_inventory() {
+fn peer_sync_two_daemons_converge_bidirectionally_with_main_wins_and_live_updates() {
     let _test_lock = TEST_LOCK.lock().unwrap();
-    let root = temp_workspace();
-    let daemon = test_daemon(root.clone());
-    let checkout = root.join("sync-checkout");
-    daemon
-        .open_store()
-        .unwrap()
-        .save_skill_backup_config(&tendi_core::skill_backup::BackupConfig::new(
-            "",
-            checkout.clone(),
-        ))
-        .unwrap();
-    let response = daemon.skills_backup_sync().unwrap();
-    assert!(!response.scheduled);
-    assert!(!checkout.exists());
-    let _ = fs::remove_dir_all(root);
-}
+    let main_root = temp_workspace();
+    let peer_root = temp_workspace();
+    let main_daemon = test_daemon_without_background(main_root.clone());
+    let peer_daemon = test_daemon_without_background(peer_root.clone());
 
-fn publish_pull_test_artifacts(
-    checkout: &Path,
-    artifacts: Vec<(tendi_core::skill_backup::BackupArtifact, String)>,
-) {
-    fs::create_dir_all(checkout).unwrap();
-    let git = |args: &[&str]| {
-        let output = std::process::Command::new("git")
-            .args(args)
-            .current_dir(checkout)
-            .output()
-            .unwrap();
+    let only_prompts = json!({
+        "skills": false,
+        "mcp": false,
+        "rules": false,
+        "hooks": false,
+        "prompts": true
+    });
+
+    // Seed prompts on both daemons before pairing.
+    run_method_ok(
+        &main_daemon,
+        "prompt_save",
+        json!({ "id": "p-main", "title": "Main", "tags": ["a"], "body": "main-body" }),
+    );
+    run_method_ok(
+        &main_daemon,
+        "prompt_save",
+        json!({ "id": "p-conflict", "title": "Conflict", "tags": [], "body": "from-main" }),
+    );
+    run_method_ok(
+        &peer_daemon,
+        "prompt_save",
+        json!({ "id": "p-peer", "title": "Peer", "tags": ["b"], "body": "peer-body" }),
+    );
+    run_method_ok(
+        &peer_daemon,
+        "prompt_save",
+        json!({ "id": "p-conflict", "title": "Conflict", "tags": [], "body": "from-peer" }),
+    );
+
+    // Start main listener on an ephemeral localhost port.
+    let main_status = run_method_ok(
+        &main_daemon,
+        "peer_sync_configure",
+        json!({
+            "role": "main",
+            "listenAddr": "127.0.0.1:0",
+            "categories": only_prompts,
+        }),
+    );
+    let bound_addr = main_status["runtime"]["boundAddr"]
+        .as_str()
+        .expect("main listener should bind an address")
+        .to_string();
+    let token = main_status["config"]["syncToken"]
+        .as_str()
+        .expect("main should generate a sync token")
+        .to_string();
+    assert_eq!(main_status["runtime"]["state"], "listening");
+
+    // Verify unauthenticated /sync/v1/hello returns identity without exposing token.
+    let mut hello_stream = TcpStream::connect(&bound_addr).expect("hello probe should connect");
+    hello_stream
+        .write_all(b"GET /sync/v1/hello HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut hello_raw = String::new();
+    hello_stream.read_to_string(&mut hello_raw).unwrap();
+    let (_, hello_body) = hello_raw
+        .split_once("\r\n\r\n")
+        .expect("HTTP response should have body");
+    let hello_json: serde_json::Value = serde_json::from_str(hello_body).unwrap();
+    assert_eq!(hello_json["service"], "tendi-sync");
+    assert_eq!(hello_json["deviceId"], main_status["config"]["deviceId"]);
+    assert!(!hello_body.contains(&token));
+
+    // Verify token check rejects invalid tokens and accepts valid ones.
+    let bad_test = run_method_ok(
+        &peer_daemon,
+        "peer_sync_test_connection",
+        json!({ "remoteUrl": bound_addr, "syncToken": "wrong-token" }),
+    );
+    assert_eq!(bad_test["ok"], false);
+    let good_test = run_method_ok(
+        &peer_daemon,
+        "peer_sync_test_connection",
+        json!({ "remoteUrl": bound_addr, "syncToken": token }),
+    );
+    assert_eq!(good_test["ok"], true);
+
+    // Configure peer to connect to main.
+    run_method_ok(
+        &peer_daemon,
+        "peer_sync_configure",
+        json!({
+            "role": "peer",
+            "remoteUrl": bound_addr,
+            "syncToken": token,
+            "categories": only_prompts,
+        }),
+    );
+
+    // Wait for initial bidirectional convergence.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let main_prompts = main_daemon.open_store().unwrap().list_prompts().unwrap();
+        let peer_prompts = peer_daemon.open_store().unwrap().list_prompts().unwrap();
+        let main_has_peer = main_prompts
+            .iter()
+            .any(|p| p.id == "p-peer" && p.body == "peer-body");
+        let peer_has_main = peer_prompts
+            .iter()
+            .any(|p| p.id == "p-main" && p.body == "main-body");
+        let peer_conflict_resolved = peer_prompts
+            .iter()
+            .any(|p| p.id == "p-conflict" && p.body == "from-main");
+        if main_has_peer && peer_has_main && peer_conflict_resolved {
+            break;
+        }
         assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
+            Instant::now() < deadline,
+            "timed out waiting for initial peer sync convergence: main={main_prompts:?}, peer={peer_prompts:?}"
         );
-    };
-    if !checkout.join(".git").exists() {
-        git(&["init", "--quiet"]);
+        thread::sleep(Duration::from_millis(50));
     }
-    let mut manifest = tendi_core::skill_backup::BackupManifest::default();
-    manifest.version = 1;
-    for (mut artifact, content) in artifacts {
-        let path = if artifact.category == "rules" {
-            "rule.md"
-        } else {
-            "entry.json"
-        };
-        let destination = checkout.join(&artifact.category).join(&artifact.id);
-        fs::create_dir_all(&destination).unwrap();
-        fs::write(destination.join(path), &content).unwrap();
-        artifact.files = vec![tendi_core::skill_backup::BackupFile {
-            path: path.into(),
-            sha256: tendi_core::rules::read_rule_file_at_path(&destination.join(path))
-                .unwrap()
-                .sha256,
-            size: content.len() as u64,
-        }];
-        manifest.artifacts.push(artifact);
-    }
-    tendi_core::skill_backup::write_snapshot(&manifest, checkout).unwrap();
-    git(&["add", "--all"]);
-    git(&[
-        "-c",
-        "user.name=Tendi test",
-        "-c",
-        "user.email=tendi-test@example.com",
-        "commit",
-        "--quiet",
-        "-m",
-        "publish test set",
-    ]);
-}
 
-#[test]
-fn daemon_pull_admits_provider_config_paths_and_tracks_entry_removal() {
-    let _test_lock = TEST_LOCK.lock().unwrap();
-    let root = temp_workspace();
-    let daemon = test_daemon_without_background(root.clone());
-    let checkout = root.join("sync-checkout");
-    let prefix = root.file_name().unwrap().to_string_lossy();
-    let mut artifacts = Vec::new();
-    let mut targets = Vec::new();
-    for agent in [
-        tendi_core::AgentKind::Codex,
-        tendi_core::AgentKind::Claude,
-        tendi_core::AgentKind::Cursor,
-    ] {
-        let is_toml = agent == tendi_core::AgentKind::Codex;
-        let relative = format!("{prefix}/config.{}", if is_toml { "toml" } else { "json" });
-        let skill_root = tendi_core::skill_targets::skill_target_root(
-            &root,
-            &agent.into(),
-            tendi_core::SkillInstallScope::Global,
-        )
-        .unwrap();
-        let target = skill_root.parent().unwrap().join(&relative);
-        fs::create_dir_all(target.parent().unwrap()).unwrap();
-        fs::write(
-            &target,
-            if is_toml {
-                "title = 'keep'\n[mcp_servers.local]\ncommand = 'local'\n"
-            } else {
-                "{\"title\":\"keep\",\"mcpServers\":{\"local\":{\"command\":\"local\"}}}\n"
-            },
-        )
-        .unwrap();
-        artifacts.push((
-            tendi_core::skill_backup::BackupArtifact {
-                id: format!("mcp-{}", agent.label()),
-                category: "mcp".into(),
-                name: "synced".into(),
-                agent: agent.label().into(),
-                source_relative_path: relative,
-                entry_key: "synced".into(),
-                entry_selector: vec![if is_toml { "mcp_servers" } else { "mcpServers" }.into()],
-                files: vec![],
-            },
-            "{\n  \"command\": \"synced\"\n}\n".into(),
-        ));
-        targets.push(target);
-    }
-    publish_pull_test_artifacts(&checkout, artifacts);
-    daemon
-        .open_store()
-        .unwrap()
-        .save_skill_backup_config(&tendi_core::skill_backup::BackupConfig::new(
-            "",
-            checkout.clone(),
-        ))
-        .unwrap();
-    let request = json!({"target": "shared", "scope": "project", "dryRun": true});
-    let preview = run_method_ok(&daemon, "skills_backup_pull", request.clone());
-    let applied = run_method_ok(
-        &daemon,
-        "skills_backup_pull",
-        json!({
-            "target": "shared", "scope": "project", "confirmed": true, "revision": preview["revision"],
-        }),
-    );
-    assert!(
-        applied["operations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|operation| operation["status"] == "restored")
-    );
-    for target in &targets {
-        let content = fs::read_to_string(target).unwrap();
-        assert!(content.contains("synced"));
-        assert!(content.contains("local"));
-        assert!(content.contains("keep"));
-    }
-    let repeated = run_method_ok(&daemon, "skills_backup_pull", request.clone());
-    assert!(
-        repeated["operations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|operation| operation["status"] == "current")
-    );
-
-    publish_pull_test_artifacts(&checkout, vec![]);
-    let preview = run_method_ok(&daemon, "skills_backup_pull", request);
-    let removed = run_method_ok(
-        &daemon,
-        "skills_backup_pull",
-        json!({
-            "target": "shared", "scope": "project", "confirmed": true, "revision": preview["revision"],
-        }),
-    );
-    assert!(
-        removed["operations"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|operation| operation["status"] == "removed")
-    );
-    for target in targets {
-        let content = fs::read_to_string(&target).unwrap();
-        assert!(!content.contains("synced"));
-        assert!(content.contains("local"));
-        assert!(content.contains("keep"));
-        fs::remove_dir_all(target.parent().unwrap()).unwrap();
-    }
-    daemon.shutdown();
-    let _ = fs::remove_dir_all(root);
-}
-
-#[test]
-fn daemon_pull_invalidates_rules_without_relying_on_file_watchers() {
-    let _test_lock = TEST_LOCK.lock().unwrap();
-    let root = temp_workspace();
-    let daemon = test_daemon_without_background(root.clone());
-    let checkout = root.join("sync-checkout");
-    let relative = format!("{}/AGENTS.md", root.file_name().unwrap().to_string_lossy());
-    let skill_root = tendi_core::skill_targets::skill_target_root(
-        &root,
-        &tendi_core::AgentKind::Codex.into(),
-        tendi_core::SkillInstallScope::Global,
-    )
-    .unwrap();
-    let target = skill_root.parent().unwrap().join(&relative);
-    publish_pull_test_artifacts(
-        &checkout,
-        vec![(
-            tendi_core::skill_backup::BackupArtifact {
-                id: "global-rule".into(),
-                category: "rules".into(),
-                name: "AGENTS.md".into(),
-                agent: "codex".into(),
-                source_relative_path: relative,
-                ..Default::default()
-            },
-            "Published rule\n".into(),
-        )],
-    );
-    let store = daemon.open_store().unwrap();
-    store
-        .save_skill_backup_config(&tendi_core::skill_backup::BackupConfig::new(
-            "",
-            checkout.clone(),
-        ))
-        .unwrap();
-    let preview = run_method_ok(
-        &daemon,
-        "skills_backup_pull",
-        json!({"target": "shared", "scope": "project", "dryRun": true}),
-    );
-    assert_eq!(
-        store.projection_status("rules", &root).unwrap(),
-        tendi_core::storage::ProjectionStatus::Fresh
-    );
+    // Live push from main -> peer via long-poll events.
     run_method_ok(
-        &daemon,
-        "skills_backup_pull",
-        json!({
-            "target": "shared", "scope": "project", "confirmed": true, "revision": preview["revision"],
-        }),
+        &main_daemon,
+        "prompt_save",
+        json!({ "id": "p-live", "title": "Live", "tags": [], "body": "realtime" }),
     );
-    assert_eq!(fs::read_to_string(&target).unwrap(), "Published rule\n");
-    assert_ne!(
-        store.projection_status("rules", &root).unwrap(),
-        tendi_core::storage::ProjectionStatus::Fresh
-    );
-    publish_pull_test_artifacts(&checkout, vec![]);
-    let preview = run_method_ok(
-        &daemon,
-        "skills_backup_pull",
-        json!({"target": "shared", "scope": "project", "dryRun": true}),
-    );
-    assert_eq!(
-        store.projection_status("rules", &root).unwrap(),
-        tendi_core::storage::ProjectionStatus::Fresh
-    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let peer_prompts = peer_daemon.open_store().unwrap().list_prompts().unwrap();
+        if peer_prompts
+            .iter()
+            .any(|p| p.id == "p-live" && p.body == "realtime")
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for live main->peer sync"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    // Live delete from peer -> main.
     run_method_ok(
-        &daemon,
-        "skills_backup_pull",
-        json!({
-            "target": "shared", "scope": "project", "confirmed": true, "revision": preview["revision"],
-        }),
+        &peer_daemon,
+        "prompts_delete_many",
+        json!({ "ids": ["p-peer"] }),
     );
-    assert!(!target.exists());
-    assert_ne!(
-        store.projection_status("rules", &root).unwrap(),
-        tendi_core::storage::ProjectionStatus::Fresh
-    );
-    fs::remove_dir_all(target.parent().unwrap()).unwrap();
-    daemon.shutdown();
-    let _ = fs::remove_dir_all(root);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let main_prompts = main_daemon.open_store().unwrap().list_prompts().unwrap();
+        if !main_prompts.iter().any(|p| p.id == "p-peer") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for live peer->main delete propagation"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    peer_daemon.shutdown();
+    main_daemon.shutdown();
+    let _ = fs::remove_dir_all(peer_root);
+    let _ = fs::remove_dir_all(main_root);
 }
 
 fn hold_database_write_lock(daemon: &Daemon) -> (mpsc::Sender<()>, thread::JoinHandle<()>) {
@@ -2453,7 +2351,7 @@ fn analytics_refresh_completes_while_session_lane_is_blocked() {
     let root = temp_workspace();
     let daemon = test_daemon(root.clone());
     let scope_key = daemon_scope_key(&daemon).unwrap();
-    let warmed = run_method_ok(&daemon, "skills_backup_status", json!({}));
+    let warmed = run_method_ok(&daemon, "peer_sync_status", json!({}));
     assert!(warmed.is_object());
     let subscription = daemon.subscribe_events();
     let (started_tx, started_rx) = mpsc::channel();
@@ -2589,7 +2487,7 @@ fn foreground_rpc_runs_while_analytics_lane_is_blocked() {
         .expect("analytics refresh should start before waiting on its lane");
     assert_eq!(progress.event, ANALYTICS_PROGRESS_EVENT);
 
-    let foreground = run_method_ok(&daemon, "skills_backup_status", json!({}));
+    let foreground = run_method_ok(&daemon, "peer_sync_status", json!({}));
     assert!(foreground.is_object());
 
     release_tx.send(()).unwrap();
@@ -2609,7 +2507,7 @@ fn foreground_rpc_runs_while_maintenance_lane_is_blocked() {
     let _test_lock = TEST_LOCK.lock().unwrap();
     let root = temp_workspace();
     let daemon = test_daemon(root.clone());
-    let warmed = run_method_ok(&daemon, "skills_backup_status", json!({}));
+    let warmed = run_method_ok(&daemon, "peer_sync_status", json!({}));
     assert!(warmed.is_object());
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -2635,7 +2533,7 @@ fn foreground_rpc_runs_while_maintenance_lane_is_blocked() {
         .recv_timeout(Duration::from_secs(1))
         .expect("maintenance lane blocker should start");
 
-    let foreground = run_method_ok(&daemon, "skills_backup_status", json!({}));
+    let foreground = run_method_ok(&daemon, "peer_sync_status", json!({}));
     assert!(foreground.is_object());
 
     release_tx.send(()).unwrap();
@@ -2648,7 +2546,7 @@ fn projection_read_does_not_block_foreground_rpc() {
     let _test_lock = TEST_LOCK.lock().unwrap();
     let root = temp_workspace();
     let daemon = test_daemon(root.clone());
-    let warmed = run_method_ok(&daemon, "skills_backup_status", json!({}));
+    let warmed = run_method_ok(&daemon, "peer_sync_status", json!({}));
     assert!(warmed.is_object());
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
@@ -2690,7 +2588,7 @@ fn projection_read_does_not_block_foreground_rpc() {
         .expect("cached projection read should not wait for its refresh lane");
     assert!(projection_result.is_array());
 
-    let foreground = run_method_ok(&daemon, "skills_backup_status", json!({}));
+    let foreground = run_method_ok(&daemon, "peer_sync_status", json!({}));
     assert!(foreground.is_object());
 
     release_tx.send(()).unwrap();

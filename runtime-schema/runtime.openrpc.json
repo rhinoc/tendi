@@ -76,16 +76,12 @@
     { "name": "session_transcript_locator", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SessionTranscriptLocatorRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/TranscriptLocatorPage" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read", "typedHandler": true } },
     { "name": "session_transcript_search", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SessionTranscriptSearchRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/TranscriptSearchResult" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read", "typedHandler": true } },
     { "name": "skills_targets", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillTargetRecordList" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read", "typedHandler": true } },
-    { "name": "skills_backup_status", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillsBackupStatusResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read", "serializedWrite": true } },
-    { "name": "skills_backup_configure", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsBackupConfigureRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupConfig" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_sync", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillsBackupSyncResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_now", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupSyncReport" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_versions", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsBackupVersionsRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupVersionList" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read" } },
-    { "name": "skills_backup_pull", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsBackupPullRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupRestoreResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_restore", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsBackupRestoreRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupRestoreResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_adopt", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsBackupAdoptRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupAdoptResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_adopt_many", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsBackupAdoptManyRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/BackupAdoptResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
-    { "name": "skills_backup_disconnect", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillsBackupDisconnectResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
+    { "name": "peer_sync_status", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/PeerSyncStatusResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop", "cli"], "execution": "read" } },
+    { "name": "peer_sync_configure", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/PeerSyncConfigureRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/PeerSyncStatusResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop", "cli"], "execution": "write" } },
+    { "name": "peer_sync_test_connection", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/PeerSyncTestConnectionRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/PeerSyncTestConnectionResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop", "cli"], "execution": "read" } },
+    { "name": "peer_sync_discover", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/PeerSyncDiscoverResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop", "cli"], "execution": "read" } },
+    { "name": "peer_sync_catalog", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/PeerSyncCatalogResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read" } },
+    { "name": "peer_sync_trigger", "params": [], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/PeerSyncStatusResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop", "cli"], "execution": "write" } },
     { "name": "skills_create", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsCreateRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillsCreateResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "write" } },
     { "name": "skills_add", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsAddRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillsAddResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop", "cli"], "execution": "write" } },
     { "name": "skills_add_preview_read", "params": [{ "name": "request", "required": true, "schema": { "$ref": "#/components/schemas/SkillsAddPreviewReadRequest" } }], "result": { "name": "result", "schema": { "$ref": "#/components/schemas/SkillPreviewReadResponse" } }, "x-tendi": { "owner": "daemon", "wire": "jsonrpc", "clients": ["desktop"], "execution": "read" } },
@@ -268,132 +264,147 @@
         "required": ["projects", "scopes", "warnings"],
         "additionalProperties": false
       },
-      "BackupConfig": {
-        "type": "object",
-        "properties": { "remoteUrl": { "type": "string" }, "checkoutPath": { "type": "string" }, "contents": { "$ref": "#/components/schemas/BackupContents" } },
-        "required": ["remoteUrl", "checkoutPath", "contents"],
-        "additionalProperties": false
+      "PeerSyncRole": {
+        "type": "string",
+        "enum": ["off", "main", "peer"]
       },
-      "BackupCatalogItem": {
-        "type": "object",
-        "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "detail": { "type": "string" } },
-        "required": ["id", "label", "detail"],
-        "additionalProperties": false
-      },
-      "BackupCatalog": {
+      "PeerSyncCategories": {
         "type": "object",
         "properties": {
-          "skills": { "type": "array", "items": { "$ref": "#/components/schemas/BackupCatalogItem" } },
-          "mcp": { "type": "array", "items": { "$ref": "#/components/schemas/BackupCatalogItem" } },
-          "rules": { "type": "array", "items": { "$ref": "#/components/schemas/BackupCatalogItem" } },
-          "hooks": { "type": "array", "items": { "$ref": "#/components/schemas/BackupCatalogItem" } }
+          "skills": { "type": "boolean" },
+          "mcp": { "type": "boolean" },
+          "rules": { "type": "boolean" },
+          "hooks": { "type": "boolean" },
+          "prompts": { "type": "boolean" }
         },
-        "required": ["skills", "mcp", "rules", "hooks"],
+        "required": ["skills", "mcp", "rules", "hooks", "prompts"],
         "additionalProperties": false
       },
-      "BackupSkillStatus": {
-        "type": "object",
-        "properties": { "skillPath": { "type": "string" }, "state": { "type": "string" }, "reason": { "type": ["string", "null"] } },
-        "required": ["skillPath", "state"],
-        "additionalProperties": false
-      },
-      "BackupVersion": {
-        "type": "object",
-        "properties": { "id": { "type": "string" }, "createdAt": { "type": "integer", "maximum": 9007199254740991 }, "summary": { "type": "string" } },
-        "required": ["id", "createdAt", "summary"],
-        "additionalProperties": false
-      },
-      "BackupVersionList": { "type": "array", "items": { "$ref": "#/components/schemas/BackupVersion" } },
-      "SkillsBackupStatusResponse": {
+      "PeerSyncConfig": {
         "type": "object",
         "properties": {
-          "config": { "anyOf": [{ "$ref": "#/components/schemas/BackupConfig" }, { "type": "null" }] },
-          "statuses": { "type": "array", "items": { "$ref": "#/components/schemas/BackupSkillStatus" } },
-          "versions": { "$ref": "#/components/schemas/BackupVersionList" },
-          "catalog": { "$ref": "#/components/schemas/BackupCatalog" }
+          "deviceId": { "type": "string" },
+          "role": { "$ref": "#/components/schemas/PeerSyncRole" },
+          "listenAddr": { "type": "string" },
+          "remoteUrl": { "type": "string" },
+          "syncToken": { "type": "string" },
+          "currentRev": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "lastSyncedAt": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+          "categories": { "$ref": "#/components/schemas/PeerSyncCategories" },
+          "excludedIds": { "$ref": "#/components/schemas/StringList" }
         },
-        "required": ["config", "statuses", "versions", "catalog"],
+        "required": ["deviceId", "role", "listenAddr", "remoteUrl", "syncToken", "currentRev", "categories", "excludedIds"],
         "additionalProperties": false
       },
-      "SkillsBackupSyncResponse": {
-        "type": "object",
-        "properties": { "scheduled": { "type": "boolean" } },
-        "required": ["scheduled"],
-        "additionalProperties": false
-      },
-      "BackupFile": {
-        "type": "object",
-        "properties": { "path": { "type": "string" }, "sha256": { "type": "string" }, "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 } },
-        "required": ["path", "sha256", "size"],
-        "additionalProperties": false
-      },
-      "BackupSkillSource": {
-        "type": "object",
-        "properties": { "kind": { "type": "string" }, "source": { "type": ["string", "null"] }, "source_ref": { "type": ["string", "null"] }, "source_version": { "type": ["string", "null"] }, "source_relative_path": { "type": ["string", "null"] }, "origin": { "type": "string" } },
-        "required": ["kind", "origin"],
-        "additionalProperties": false
-      },
-      "BackupSkill": {
-        "type": "object",
-        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "source": { "$ref": "#/components/schemas/BackupSkillSource" }, "files": { "type": "array", "items": { "$ref": "#/components/schemas/BackupFile" } } },
-        "required": ["id", "name", "source", "files"],
-        "additionalProperties": false
-      },
-      "BackupExcludedSkill": {
-        "type": "object",
-        "properties": { "name": { "type": "string" }, "reason": { "type": "string" } },
-        "required": ["name", "reason"],
-        "additionalProperties": false
-      },
-      "BackupArtifact": {
+      "PeerSyncCatalogItem": {
         "type": "object",
         "properties": {
-          "id": { "type": "string" }, "category": { "type": "string" }, "name": { "type": "string" }, "agent": { "type": "string" }, "sourceRelativePath": { "type": "string" }, "entryKey": { "type": "string" }, "entrySelector": { "type": "array", "items": { "type": "string" } }, "files": { "type": "array", "items": { "$ref": "#/components/schemas/BackupFile" } }
+          "entityId": { "type": "string" },
+          "label": { "type": "string" },
+          "detail": { "type": "string" }
         },
-        "required": ["id", "category", "name", "agent", "sourceRelativePath", "entryKey", "files"],
+        "required": ["entityId", "label", "detail"],
         "additionalProperties": false
       },
-      "BackupManifest": {
+      "PeerSyncCatalogResponse": {
         "type": "object",
-        "properties": { "version": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, "device_label": { "type": "string" }, "skills": { "type": "array", "items": { "$ref": "#/components/schemas/BackupSkill" } }, "artifacts": { "type": "array", "items": { "$ref": "#/components/schemas/BackupArtifact" } }, "excluded": { "type": "array", "items": { "$ref": "#/components/schemas/BackupExcludedSkill" } } },
-        "required": ["version", "device_label", "skills", "artifacts", "excluded"],
+        "properties": {
+          "skills": { "type": "array", "items": { "$ref": "#/components/schemas/PeerSyncCatalogItem" } },
+          "mcp": { "type": "array", "items": { "$ref": "#/components/schemas/PeerSyncCatalogItem" } },
+          "rules": { "type": "array", "items": { "$ref": "#/components/schemas/PeerSyncCatalogItem" } },
+          "hooks": { "type": "array", "items": { "$ref": "#/components/schemas/PeerSyncCatalogItem" } },
+          "prompts": { "type": "array", "items": { "$ref": "#/components/schemas/PeerSyncCatalogItem" } }
+        },
+        "required": ["skills", "mcp", "rules", "hooks", "prompts"],
         "additionalProperties": false
       },
-      "BackupSyncReport": {
+      "LocalSyncEndpoint": {
         "type": "object",
-        "properties": { "manifest": { "$ref": "#/components/schemas/BackupManifest" }, "commit": { "type": ["string", "null"] }, "pushed": { "type": "boolean" } },
-        "required": ["manifest", "commit", "pushed"],
+        "properties": {
+          "label": { "type": "string" },
+          "address": { "type": "string" },
+          "pairUri": { "type": "string" }
+        },
+        "required": ["label", "address", "pairUri"],
         "additionalProperties": false
       },
-      "BackupRestoreOperation": {
+      "DiscoveredSyncMain": {
         "type": "object",
-        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "category": { "type": "string" }, "target": { "type": "string" }, "status": { "type": "string" }, "message": { "type": ["string", "null"] } },
-        "required": ["id", "name", "category", "target", "status"],
+        "properties": {
+          "deviceId": { "type": "string" },
+          "machineName": { "type": "string" },
+          "address": { "type": "string" },
+          "source": { "type": "string", "enum": ["lan", "tailscale"] }
+        },
+        "required": ["deviceId", "machineName", "address", "source"],
         "additionalProperties": false
       },
-      "BackupRestoreResponse": {
+      "PeerSyncDiscoverResponse": {
         "type": "object",
-        "properties": { "revision": { "type": "string" }, "targetRoot": { "type": "string" }, "operations": { "type": "array", "items": { "$ref": "#/components/schemas/BackupRestoreOperation" } }, "updated": { "$ref": "#/components/schemas/SkillRecordList" } },
-        "required": ["operations"],
+        "properties": {
+          "mains": { "type": "array", "items": { "$ref": "#/components/schemas/DiscoveredSyncMain" } }
+        },
+        "required": ["mains"],
         "additionalProperties": false
       },
-      "SkillSourceRecord": {
+      "PeerSyncRuntimeState": {
         "type": "object",
-        "properties": { "skill_name": { "type": "string" }, "skill_path": { "type": "string" }, "source_kind": { "type": "string" }, "source": { "type": ["string", "null"] }, "source_ref": { "type": ["string", "null"] }, "source_version": { "type": ["string", "null"] }, "source_relative_path": { "type": ["string", "null"] }, "update_status": { "type": "string" }, "origin": { "type": "string" } },
-        "required": ["skill_name", "skill_path", "source_kind", "source", "source_ref", "source_version", "source_relative_path", "update_status", "origin"],
+        "properties": {
+          "state": { "type": "string", "enum": ["off", "listening", "connected", "syncing", "waiting", "error"] },
+          "boundAddr": { "type": ["string", "null"] },
+          "connectedPeers": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "peerDeviceId": { "type": ["string", "null"] },
+          "lastError": { "type": ["string", "null"] },
+          "trackedItems": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "endpoints": { "type": "array", "items": { "$ref": "#/components/schemas/LocalSyncEndpoint" } }
+        },
+        "required": ["state", "connectedPeers", "trackedItems", "endpoints"],
         "additionalProperties": false
       },
-      "SkillSourceRecordList": { "type": "array", "items": { "$ref": "#/components/schemas/SkillSourceRecord" } },
-      "BackupAdoptResponse": {
+      "PeerSyncActivityItem": {
         "type": "object",
-        "properties": { "records": { "$ref": "#/components/schemas/SkillSourceRecordList" }, "updated": { "$ref": "#/components/schemas/SkillRecordList" }, "skills": { "$ref": "#/components/schemas/SkillRecordList" } },
-        "required": ["records", "updated", "skills"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "createdAt": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "direction": { "type": "string", "enum": ["push", "pull", "conflict"] },
+          "kind": { "type": "string", "enum": ["skill", "mcp", "hook", "rule", "prompt"] },
+          "entityId": { "type": "string" },
+          "displayName": { "type": "string" },
+          "action": { "type": "string" },
+          "detail": { "type": "string" }
+        },
+        "required": ["id", "createdAt", "direction", "kind", "entityId", "displayName", "action", "detail"],
         "additionalProperties": false
       },
-      "SkillsBackupDisconnectResponse": {
+      "PeerSyncStatusResponse": {
         "type": "object",
-        "properties": { "disconnected": { "type": "boolean" } },
-        "required": ["disconnected"],
+        "properties": {
+          "config": { "$ref": "#/components/schemas/PeerSyncConfig" },
+          "runtime": { "$ref": "#/components/schemas/PeerSyncRuntimeState" },
+          "activity": { "type": "array", "items": { "$ref": "#/components/schemas/PeerSyncActivityItem" } }
+        },
+        "required": ["config", "runtime", "activity"],
+        "additionalProperties": false
+      },
+      "PeerSyncTestConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "mainDeviceId": { "type": ["string", "null"] },
+          "currentRev": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 },
+          "error": { "type": ["string", "null"] }
+        },
+        "required": ["ok"],
+        "additionalProperties": false
+      },
+      "SyncChangedEvent": {
+        "type": "object",
+        "properties": {
+          "state": { "type": "string", "enum": ["off", "listening", "connected", "syncing", "waiting", "error"] },
+          "currentRev": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "lastSyncedAt": { "type": ["integer", "null"], "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["state", "currentRev"],
         "additionalProperties": false
       },
       "InstallableSkill": {
@@ -840,85 +851,27 @@
         "required": ["ids"],
         "additionalProperties": false
       },
-      "BackupCategorySelection": {
-        "type": "object",
-        "properties": { "enabled": { "type": "boolean" }, "excluded": { "type": "array", "items": { "type": "string" } } },
-        "required": ["enabled", "excluded"],
-        "additionalProperties": false
-      },
-      "BackupContents": {
+      "PeerSyncConfigureRequest": {
         "type": "object",
         "properties": {
-          "skills": { "$ref": "#/components/schemas/BackupCategorySelection" },
-          "mcp": { "$ref": "#/components/schemas/BackupCategorySelection" },
-          "rules": { "$ref": "#/components/schemas/BackupCategorySelection" },
-          "hooks": { "$ref": "#/components/schemas/BackupCategorySelection" }
+          "role": { "$ref": "#/components/schemas/PeerSyncRole" },
+          "listenAddr": { "type": ["string", "null"] },
+          "remoteUrl": { "type": ["string", "null"] },
+          "syncToken": { "type": ["string", "null"] },
+          "regenerateToken": { "type": "boolean" },
+          "categories": { "$ref": "#/components/schemas/PeerSyncCategories" },
+          "excludedIds": { "$ref": "#/components/schemas/StringList" }
         },
-        "required": ["skills", "mcp", "rules", "hooks"],
+        "required": ["role"],
         "additionalProperties": false
       },
-      "SkillsBackupConfigureRequest": {
+      "PeerSyncTestConnectionRequest": {
         "type": "object",
         "properties": {
-          "repository": { "type": "string", "minLength": 1 },
-          "checkoutPath": { "type": ["string", "null"] },
-          "contents": { "$ref": "#/components/schemas/BackupContents" }
+          "remoteUrl": { "type": "string", "minLength": 1 },
+          "syncToken": { "type": "string", "minLength": 1 }
         },
-        "required": ["repository"],
-        "additionalProperties": false
-      },
-      "SkillsBackupVersionsRequest": {
-        "type": "object",
-        "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 } },
-        "additionalProperties": false
-      },
-      "BackupRestoreResolution": {
-        "type": "object",
-        "properties": { "id": { "type": "string", "minLength": 1 }, "action": { "type": "string", "minLength": 1 } },
-        "required": ["id", "action"],
-        "additionalProperties": false
-      },
-      "SkillsBackupPullRequest": {
-        "type": "object",
-        "properties": {
-          "target": { "type": "string" }, "scope": {"type":"string","enum":["global","project"]},
-          "dryRun": { "type": "boolean" }, "confirmed": { "type": "boolean" },
-          "revision": { "type": "string" },
-          "resolutions": { "type": "array", "items": { "$ref": "#/components/schemas/BackupRestoreResolution" } }
-        },
-        "required": ["target", "scope"],
-        "additionalProperties": false
-      },
-      "SkillsBackupRestoreRequest": {
-        "type": "object",
-        "properties": {
-          "revision": { "type": "string", "minLength": 1 },
-          "skillIds": { "$ref": "#/components/schemas/StringList" },
-          "target": { "type": "string", "minLength": 1 },
-          "scope": { "type": "string", "enum": ["global", "project"] },
-          "dryRun": { "type": "boolean" },
-          "confirmed": { "type": "boolean" },
-          "resolutions": { "type": "array", "items": { "$ref": "#/components/schemas/BackupRestoreResolution" } }
-        },
-        "required": ["revision", "target", "scope"],
-        "additionalProperties": false
-      },
-      "SkillsBackupAdoptRequest": {
-        "type": "object",
-        "properties": { "name": { "type": "string", "minLength": 1 }, "skillPath": { "type": "string", "minLength": 1 } },
-        "required": ["name", "skillPath"],
-        "additionalProperties": false
-      },
-      "SkillsBackupAdoptManyEntry": {
-        "type": "object",
-        "properties": { "name": { "type": "string", "minLength": 1 }, "skillPath": { "type": "string", "minLength": 1 } },
-        "required": ["name", "skillPath"],
-        "additionalProperties": false
-      },
-      "SkillsBackupAdoptManyRequest": {
-        "type": "object",
-        "properties": { "skills": { "type": "array", "items": { "$ref": "#/components/schemas/SkillsBackupAdoptManyEntry" } } },
-        "required": ["skills"],
+        "required": ["remoteUrl", "syncToken"],
         "additionalProperties": false
       },
       "SkillsCreateRequest": {
@@ -2560,6 +2513,7 @@
       { "name": "skills://changed", "payload": { "$ref": "#/components/schemas/SkillsChangedEvent" }, "wire": "sse", "revisioned": false, "replay": false, "clients": ["desktop"] },
       { "name": "projection://changed", "payload": { "$ref": "#/components/schemas/ProjectionChangedEvent" }, "wire": "sse", "revisioned": false, "replay": false, "clients": ["desktop", "cli"] },
       { "name": "config://changed", "payload": { "$ref": "#/components/schemas/ConfigChangedEvent" }, "wire": "sse", "revisioned": false, "replay": false, "clients": ["desktop"] },
+      { "name": "sync://changed", "payload": { "$ref": "#/components/schemas/SyncChangedEvent" }, "wire": "sse", "revisioned": false, "replay": false, "clients": ["desktop"] },
       { "name": "tendi://update-available", "payload": { "$ref": "#/components/schemas/UpdateCheckResult" }, "wire": "tauri", "revisioned": false, "replay": false, "clients": ["desktop"] },
       { "name": "assistant://stream", "payload": { "$ref": "#/components/schemas/AssistantStreamEvent" }, "wire": "tauri", "revisioned": false, "replay": false, "clients": ["desktop"] }
     ],

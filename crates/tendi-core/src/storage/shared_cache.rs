@@ -135,6 +135,73 @@ pub(super) fn visit_overview_payloads(
     Ok(())
 }
 
+pub(super) fn visit_overview_payloads_across_scopes(
+    conn: &Connection,
+    agent: Option<&str>,
+    since: Option<&str>,
+    until_inclusive: Option<&str>,
+    mut visit: impl FnMut(i64, &str, &str, &str, &[u8], Option<&[u8]>) -> rusqlite::Result<()>,
+) -> rusqlite::Result<()> {
+    let mut statement = conn.prepare(
+        "SELECT overview.session_ref, session.session_id, session.agent, session.session_path,
+                CAST(payload.value AS TEXT), overview.project_overlay
+         FROM scoped_session_analytics_overview_storage AS overview
+         JOIN cache_sessions AS session ON session.id=overview.session_ref
+         JOIN shared_cache_values AS payload ON payload.id=overview.overview_json_ref
+         WHERE (?1 IS NULL OR session.agent=?1)
+           AND (?2 IS NULL OR overview.event_max_date >= ?2)
+           AND (?3 IS NULL OR overview.event_min_date <= ?3)
+         ORDER BY session.agent ASC,
+                  session.session_id ASC,
+                  EXISTS(
+                      SELECT 1 FROM scoped_sessions_storage r
+                      WHERE r.session_ref = overview.session_ref
+                  ) DESC,
+                  overview.event_max_date DESC,
+                  (overview.project_overlay IS NOT NULL) DESC,
+                  overview.rowid DESC",
+    )?;
+    let mut rows = statement.query(rusqlite::params![agent, since, until_inclusive])?;
+    let mut last_identity: Option<(String, String)> = None;
+    while let Some(row) = rows.next()? {
+        let session_ref: i64 = row.get(0)?;
+        let session_id: String = row.get(1)?;
+        let agent: String = row.get(2)?;
+        let session_path: String = row.get(3)?;
+        let dedup_id = if session_id.is_empty() {
+            session_path.clone()
+        } else {
+            session_id.clone()
+        };
+        if last_identity
+            .as_ref()
+            .is_some_and(|(prev_agent, prev_id)| prev_agent == &agent && prev_id == &dedup_id)
+        {
+            continue;
+        }
+        last_identity = Some((agent.clone(), dedup_id));
+        let encoded_overview_json = row.get_ref(4)?.as_bytes()?;
+        let decoded_overview_json = decode_overview_json(encoded_overview_json).ok();
+        let overview_json = decoded_overview_json
+            .as_deref()
+            .map(str::as_bytes)
+            .unwrap_or(encoded_overview_json);
+        let project_overlay = match row.get_ref(5)? {
+            ValueRef::Null => None,
+            value => Some(value.as_bytes()?),
+        };
+        visit(
+            session_ref,
+            &session_id,
+            &agent,
+            &session_path,
+            overview_json,
+            project_overlay,
+        )?;
+    }
+    Ok(())
+}
+
 fn decode_overview_json(encoded: &[u8]) -> Result<String> {
     if encoded.starts_with(ANALYTICS_JSON_ENCODING.as_bytes()) {
         decompress_analytics_json(encoded)

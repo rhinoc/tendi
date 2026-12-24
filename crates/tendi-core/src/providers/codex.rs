@@ -1359,19 +1359,131 @@ fn path_lookup_keys(path: &Path) -> Vec<PathBuf> {
     keys
 }
 
-fn codex_skill_enabled_for_path(config_path: &Path, skill_file: &Path) -> Option<bool> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CodexPluginSkillIdentity {
+    marketplace: String,
+    plugin: String,
+    skill_dir_name: String,
+    selector_name: String,
+}
+
+fn read_skill_frontmatter_name(skill_file: &Path) -> Option<String> {
+    let text = fs::read_to_string(skill_file).ok()?;
+    let mut lines = text.lines();
+    if lines.next()?.trim() != "---" {
+        return None;
+    }
+    let mut yaml = String::new();
+    for line in lines {
+        if line.trim() == "---" {
+            let parsed = serde_yaml::from_str::<YamlValue>(&yaml).ok()?;
+            return parsed
+                .get("name")
+                .and_then(YamlValue::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string);
+        }
+        yaml.push_str(line);
+        yaml.push('\n');
+    }
+    None
+}
+
+fn codex_plugin_skill_identity(
+    codex_home: &Path,
+    skill_dir: &Path,
+    frontmatter: Option<&YamlValue>,
+) -> Option<CodexPluginSkillIdentity> {
+    let cache_roots = path_lookup_keys(&codex_home.join("plugins/cache"));
+    let skill_keys = path_lookup_keys(skill_dir);
+    let relative = skill_keys.iter().find_map(|candidate| {
+        cache_roots
+            .iter()
+            .find_map(|cache_root| candidate.strip_prefix(cache_root).ok())
+    })?;
+    let mut parts = relative
+        .components()
+        .filter_map(|part| part.as_os_str().to_str());
+    let marketplace = parts.next()?.to_string();
+    let plugin = parts.next()?.to_string();
+    let _version = parts.next()?;
+    if parts.next()? != "skills" {
+        return None;
+    }
+    let skill_dir_name = parts.next()?.to_string();
+    if parts.next().is_some() {
+        return None;
+    }
+    let skill_name = frontmatter
+        .and_then(|fm| fm.get("name"))
+        .and_then(YamlValue::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| read_skill_frontmatter_name(&skill_dir.join("SKILL.md")))
+        .unwrap_or_else(|| skill_dir_name.clone());
+    let selector_name = format!("{plugin}:{skill_name}");
+    Some(CodexPluginSkillIdentity {
+        marketplace,
+        plugin,
+        skill_dir_name,
+        selector_name,
+    })
+}
+
+fn codex_skill_config_matches_plugin_path(
+    config: &Table,
+    codex_home: &Path,
+    identity: &CodexPluginSkillIdentity,
+) -> bool {
+    let Some(path) = config.get("path").and_then(Item::as_str) else {
+        return false;
+    };
+    let cache_roots = path_lookup_keys(&codex_home.join("plugins/cache"));
+    let path_keys = path_lookup_keys(Path::new(path));
+    path_keys.iter().any(|candidate| {
+        cache_roots.iter().any(|cache_root| {
+            let Ok(relative) = candidate.strip_prefix(cache_root) else {
+                return false;
+            };
+            let parts = relative
+                .components()
+                .filter_map(|part| part.as_os_str().to_str())
+                .collect::<Vec<_>>();
+            parts.len() == 6
+                && parts[0] == identity.marketplace
+                && parts[1] == identity.plugin
+                && parts[3] == "skills"
+                && parts[4] == identity.skill_dir_name
+                && parts[5] == "SKILL.md"
+        })
+    })
+}
+
+fn codex_skill_enabled_for_path(
+    config_path: &Path,
+    skill_file: &Path,
+    plugin_skill_name: Option<&str>,
+) -> Option<bool> {
     let text = fs::read_to_string(config_path).ok()?;
     let value = toml::from_str::<TomlValue>(&text).ok()?;
     let configs = value
         .get("skills")
         .and_then(|skills| skills.get("config"))
         .and_then(TomlValue::as_array)?;
-    configs.iter().find_map(|config| {
-        let path = config.get("path").and_then(TomlValue::as_str)?;
+    let skill_keys = path_lookup_keys(skill_file);
+    configs.iter().rev().find_map(|config| {
         let enabled = config.get("enabled").and_then(TomlValue::as_bool)?;
+        if let Some(expected_name) = plugin_skill_name
+            && config.get("name").and_then(TomlValue::as_str) == Some(expected_name)
+        {
+            return Some(enabled);
+        }
+        let path = config.get("path").and_then(TomlValue::as_str)?;
         path_lookup_keys(Path::new(path))
             .into_iter()
-            .any(|key| path_lookup_keys(skill_file).contains(&key))
+            .any(|key| skill_keys.contains(&key))
             .then_some(enabled)
     })
 }
@@ -1551,7 +1663,17 @@ fn codex_skill_config_matches_path(config: &Table, skill_file: &Path) -> bool {
         .any(|key| skill_keys.iter().any(|skill_key| skill_key == &key))
 }
 
+#[cfg(test)]
 fn render_codex_skill_config(before: &str, skill_file: &Path, enabled: bool) -> Result<String> {
+    render_codex_skill_config_with_plugin(before, skill_file, None, enabled)
+}
+
+fn render_codex_skill_config_with_plugin(
+    before: &str,
+    skill_file: &Path,
+    plugin: Option<(&Path, &CodexPluginSkillIdentity)>,
+    enabled: bool,
+) -> Result<String> {
     let mut doc = if before.trim().is_empty() {
         DocumentMut::new()
     } else {
@@ -1569,7 +1691,38 @@ fn render_codex_skill_config(before: &str, skill_file: &Path, enabled: bool) -> 
     let configs = skills["config"]
         .as_array_of_tables_mut()
         .context("skills.config was not an array of tables")?;
-    if let Some(config) = configs
+
+    if let Some((codex_home, identity)) = plugin {
+        let mut updated = false;
+        let mut keep = Vec::with_capacity(configs.len());
+        for table in configs.iter() {
+            if codex_skill_config_matches_path(table, skill_file)
+                || codex_skill_config_matches_plugin_path(table, codex_home, identity)
+            {
+                continue;
+            }
+            if table.get("name").and_then(Item::as_str) == Some(identity.selector_name.as_str()) {
+                if !updated {
+                    let mut next = table.clone();
+                    next["enabled"] = value(enabled);
+                    keep.push(next);
+                    updated = true;
+                }
+                continue;
+            }
+            keep.push(table.clone());
+        }
+        if !updated {
+            let mut config = Table::new();
+            config["name"] = value(identity.selector_name.clone());
+            config["enabled"] = value(enabled);
+            keep.push(config);
+        }
+        configs.clear();
+        for table in keep {
+            configs.push(table);
+        }
+    } else if let Some(config) = configs
         .iter_mut()
         .find(|config| codex_skill_config_matches_path(config, skill_file))
     {
@@ -1723,8 +1876,16 @@ fn plan_codex_skill_config(
     }
     let before_text = before.as_deref().unwrap_or("");
     let skill_file = skill_dir.join("SKILL.md");
-    let after = render_codex_skill_config(before_text, &skill_file, desired_enabled)
-        .with_context(|| format!("failed to update {}", config_path.display()))?;
+    let plugin_identity = codex_plugin_skill_identity(&config_home, skill_dir, None);
+    let after = render_codex_skill_config_with_plugin(
+        before_text,
+        &skill_file,
+        plugin_identity
+            .as_ref()
+            .map(|identity| (config_home.as_path(), identity)),
+        desired_enabled,
+    )
+    .with_context(|| format!("failed to update {}", config_path.display()))?;
     if before.as_deref() == Some(after.as_str()) {
         return Ok(None);
     }
@@ -3470,12 +3631,19 @@ impl super::AgentProvider for CodexProvider {
         &self,
         skill_dir: &Path,
         skill_file: &Path,
-        _frontmatter: Option<&serde_yaml::Value>,
+        frontmatter: Option<&serde_yaml::Value>,
     ) -> Result<SkillProviderMetadata> {
         let allow_implicit_invocation = codex_skill_policy(&skill_dir.join("agents/openai.yaml"))?;
-        let enabled = codex_home_from_system()
-            .map(|home| codex_skill_enabled_for_path(&home.join("config.toml"), skill_file))
-            .flatten();
+        let enabled = codex_home_from_system().and_then(|home| {
+            let plugin_identity = codex_plugin_skill_identity(&home, skill_dir, frontmatter);
+            codex_skill_enabled_for_path(
+                &home.join("config.toml"),
+                skill_file,
+                plugin_identity
+                    .as_ref()
+                    .map(|identity| identity.selector_name.as_str()),
+            )
+        });
         let provider_visibility = if enabled == Some(false) {
             SkillVisibility::Off
         } else if allow_implicit_invocation == Some(false) {
@@ -3508,13 +3676,23 @@ impl super::AgentProvider for CodexProvider {
         path.plugin_id.is_some().then_some("plugin-skill")
     }
 
+    fn skill_dir_is_managed_plugin_cache(&self, skill_dir: &Path) -> bool {
+        codex_home_from_system()
+            .and_then(|home| codex_plugin_skill_identity(&home, skill_dir, None))
+            .is_some()
+    }
+
     fn plan_skill_visibility(
         &self,
         skill_dir: &Path,
         visibility: SkillVisibility,
         update_provider_config: bool,
     ) -> Result<Vec<FileChange>> {
-        let mut changes = vec![plan_codex_policy(skill_dir, visibility)?];
+        let mut changes = Vec::new();
+        let is_plugin_cache = self.skill_dir_is_managed_plugin_cache(skill_dir);
+        if !(is_plugin_cache && visibility == SkillVisibility::Off) {
+            changes.push(plan_codex_policy(skill_dir, visibility)?);
+        }
         if update_provider_config {
             if let Some(change) = plan_codex_skill_config(skill_dir, visibility)? {
                 changes.push(change);

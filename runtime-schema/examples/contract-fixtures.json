@@ -239,35 +239,17 @@
       }
     },
     "skills_targets": {},
-    "skills_backup_status": {},
-    "skills_backup_configure": {
-      "repository": "fixture"
+    "peer_sync_status": {},
+    "peer_sync_configure": {
+      "role": "off"
     },
-    "skills_backup_sync": {},
-    "skills_backup_now": {},
-    "skills_backup_versions": {},
-    "skills_backup_pull": {
-      "target": "fixture",
-      "scope": "global"
+    "peer_sync_test_connection": {
+      "remoteUrl": "fixture",
+      "syncToken": "fixture"
     },
-    "skills_backup_restore": {
-      "revision": "fixture",
-      "target": "fixture",
-      "scope": "global"
-    },
-    "skills_backup_adopt": {
-      "name": "fixture",
-      "skillPath": "fixture"
-    },
-    "skills_backup_adopt_many": {
-      "skills": [
-        {
-          "name": "fixture",
-          "skillPath": "fixture"
-        }
-      ]
-    },
-    "skills_backup_disconnect": {},
+    "peer_sync_discover": {},
+    "peer_sync_catalog": {},
+    "peer_sync_trigger": {},
     "skills_create": {
       "name": "fixture",
       "description": "fixture",
@@ -466,16 +448,12 @@
     "session_transcript_locator": [],
     "session_transcript_search": [],
     "skills_targets": [],
-    "skills_backup_status": [],
-    "skills_backup_configure": [],
-    "skills_backup_sync": [],
-    "skills_backup_now": [],
-    "skills_backup_versions": [],
-    "skills_backup_pull": [],
-    "skills_backup_restore": [],
-    "skills_backup_adopt": [],
-    "skills_backup_adopt_many": [],
-    "skills_backup_disconnect": [],
+    "peer_sync_status": [],
+    "peer_sync_configure": [],
+    "peer_sync_test_connection": [],
+    "peer_sync_discover": [],
+    "peer_sync_catalog": [],
+    "peer_sync_trigger": [],
     "skills_create": [],
     "skills_add": [],
     "skills_add_preview_read": [],
@@ -1664,423 +1642,187 @@
         "globalPath": "fixture"
       }
     ],
-    "skills_backup_status": {
+    "peer_sync_status": {
       "config": {
+        "deviceId": "fixture",
+        "role": "off",
+        "listenAddr": "fixture",
         "remoteUrl": "fixture",
-        "checkoutPath": "fixture",
-        "contents": {
-          "skills": {
-            "enabled": false,
-            "excluded": [
-              "fixture"
-            ]
-          },
-          "mcp": {
-            "enabled": false,
-            "excluded": [
-              "fixture"
-            ]
-          },
-          "rules": {
-            "enabled": false,
-            "excluded": [
-              "fixture"
-            ]
-          },
-          "hooks": {
-            "enabled": false,
-            "excluded": [
-              "fixture"
-            ]
-          }
-        }
+        "syncToken": "fixture",
+        "currentRev": 0,
+        "categories": {
+          "skills": false,
+          "mcp": false,
+          "rules": false,
+          "hooks": false,
+          "prompts": false
+        },
+        "excludedIds": [
+          "fixture"
+        ]
       },
-      "statuses": [
+      "runtime": {
+        "state": "off",
+        "connectedPeers": 0,
+        "trackedItems": 0,
+        "endpoints": [
+          {
+            "label": "fixture",
+            "address": "fixture",
+            "pairUri": "fixture"
+          }
+        ]
+      },
+      "activity": [
         {
-          "skillPath": "fixture",
-          "state": "fixture"
-        }
-      ],
-      "versions": [
-        {
-          "id": "fixture",
+          "id": 0,
           "createdAt": 0,
-          "summary": "fixture"
+          "direction": "push",
+          "kind": "skill",
+          "entityId": "fixture",
+          "displayName": "fixture",
+          "action": "fixture",
+          "detail": "fixture"
         }
-      ],
-      "catalog": {
-        "skills": [
-          {
-            "id": "fixture",
-            "label": "fixture",
-            "detail": "fixture"
-          }
-        ],
-        "mcp": [
-          {
-            "id": "fixture",
-            "label": "fixture",
-            "detail": "fixture"
-          }
-        ],
-        "rules": [
-          {
-            "id": "fixture",
-            "label": "fixture",
-            "detail": "fixture"
-          }
-        ],
-        "hooks": [
-          {
-            "id": "fixture",
-            "label": "fixture",
-            "detail": "fixture"
-          }
+      ]
+    },
+    "peer_sync_configure": {
+      "config": {
+        "deviceId": "fixture",
+        "role": "off",
+        "listenAddr": "fixture",
+        "remoteUrl": "fixture",
+        "syncToken": "fixture",
+        "currentRev": 0,
+        "categories": {
+          "skills": false,
+          "mcp": false,
+          "rules": false,
+          "hooks": false,
+          "prompts": false
+        },
+        "excludedIds": [
+          "fixture"
         ]
-      }
-    },
-    "skills_backup_configure": {
-      "remoteUrl": "fixture",
-      "checkoutPath": "fixture",
-      "contents": {
-        "skills": {
-          "enabled": false,
-          "excluded": [
-            "fixture"
-          ]
-        },
-        "mcp": {
-          "enabled": false,
-          "excluded": [
-            "fixture"
-          ]
-        },
-        "rules": {
-          "enabled": false,
-          "excluded": [
-            "fixture"
-          ]
-        },
-        "hooks": {
-          "enabled": false,
-          "excluded": [
-            "fixture"
-          ]
-        }
-      }
-    },
-    "skills_backup_sync": {
-      "scheduled": false
-    },
-    "skills_backup_now": {
-      "manifest": {
-        "version": 0,
-        "device_label": "fixture",
-        "skills": [
+      },
+      "runtime": {
+        "state": "off",
+        "connectedPeers": 0,
+        "trackedItems": 0,
+        "endpoints": [
           {
-            "id": "fixture",
-            "name": "fixture",
-            "source": {
-              "kind": "fixture",
-              "origin": "fixture"
-            },
-            "files": [
-              {
-                "path": "fixture",
-                "sha256": "fixture",
-                "size": 0
-              }
-            ]
-          }
-        ],
-        "artifacts": [
-          {
-            "id": "fixture",
-            "category": "fixture",
-            "name": "fixture",
-            "agent": "fixture",
-            "sourceRelativePath": "fixture",
-            "entryKey": "fixture",
-            "files": [
-              {
-                "path": "fixture",
-                "sha256": "fixture",
-                "size": 0
-              }
-            ]
-          }
-        ],
-        "excluded": [
-          {
-            "name": "fixture",
-            "reason": "fixture"
+            "label": "fixture",
+            "address": "fixture",
+            "pairUri": "fixture"
           }
         ]
       },
-      "commit": "fixture",
-      "pushed": false
-    },
-    "skills_backup_versions": [
-      {
-        "id": "fixture",
-        "createdAt": 0,
-        "summary": "fixture"
-      }
-    ],
-    "skills_backup_pull": {
-      "operations": [
+      "activity": [
         {
-          "id": "fixture",
-          "name": "fixture",
-          "category": "fixture",
-          "target": "fixture",
-          "status": "fixture"
+          "id": 0,
+          "createdAt": 0,
+          "direction": "push",
+          "kind": "skill",
+          "entityId": "fixture",
+          "displayName": "fixture",
+          "action": "fixture",
+          "detail": "fixture"
         }
       ]
     },
-    "skills_backup_restore": {
-      "operations": [
+    "peer_sync_test_connection": {
+      "ok": false
+    },
+    "peer_sync_discover": {
+      "mains": [
         {
-          "id": "fixture",
-          "name": "fixture",
-          "category": "fixture",
-          "target": "fixture",
-          "status": "fixture"
+          "deviceId": "fixture",
+          "machineName": "fixture",
+          "address": "fixture",
+          "source": "lan"
         }
       ]
     },
-    "skills_backup_adopt": {
-      "records": [
-        {
-          "skill_name": "fixture",
-          "skill_path": "fixture",
-          "source_kind": "fixture",
-          "source": "fixture",
-          "source_ref": "fixture",
-          "source_version": "fixture",
-          "source_relative_path": "fixture",
-          "update_status": "fixture",
-          "origin": "fixture"
-        }
-      ],
-      "updated": [
-        {
-          "id": "fixture",
-          "installationId": "fixture",
-          "name": "fixture",
-          "tags": [
-            "fixture"
-          ],
-          "dependencies": [
-            "fixture"
-          ],
-          "dependents": [
-            "fixture"
-          ],
-          "dependencyIds": [
-            "fixture"
-          ],
-          "dependentIds": [
-            "fixture"
-          ],
-          "is_wrapper": false,
-          "visibility": "auto",
-          "agents": [
-            "codex"
-          ],
-          "paths": [
-            {
-              "path": "fixture",
-              "root": "fixture",
-              "scope": "fixture",
-              "agent": "codex",
-              "install_target": "fixture",
-              "source_kind": "fixture",
-              "symlink_status": "fixture",
-              "update_status": "fixture",
-              "sha256": "fixture",
-              "tags": [
-                "fixture"
-              ],
-              "effective_visibility": "auto"
-            }
-          ],
-          "source_summary": "fixture",
-          "install_targets": [
-            "fixture"
-          ],
-          "update_status": "fixture",
-          "is_system": false
-        }
-      ],
+    "peer_sync_catalog": {
       "skills": [
         {
-          "id": "fixture",
-          "installationId": "fixture",
-          "name": "fixture",
-          "tags": [
-            "fixture"
-          ],
-          "dependencies": [
-            "fixture"
-          ],
-          "dependents": [
-            "fixture"
-          ],
-          "dependencyIds": [
-            "fixture"
-          ],
-          "dependentIds": [
-            "fixture"
-          ],
-          "is_wrapper": false,
-          "visibility": "auto",
-          "agents": [
-            "codex"
-          ],
-          "paths": [
-            {
-              "path": "fixture",
-              "root": "fixture",
-              "scope": "fixture",
-              "agent": "codex",
-              "install_target": "fixture",
-              "source_kind": "fixture",
-              "symlink_status": "fixture",
-              "update_status": "fixture",
-              "sha256": "fixture",
-              "tags": [
-                "fixture"
-              ],
-              "effective_visibility": "auto"
-            }
-          ],
-          "source_summary": "fixture",
-          "install_targets": [
-            "fixture"
-          ],
-          "update_status": "fixture",
-          "is_system": false
+          "entityId": "fixture",
+          "label": "fixture",
+          "detail": "fixture"
+        }
+      ],
+      "mcp": [
+        {
+          "entityId": "fixture",
+          "label": "fixture",
+          "detail": "fixture"
+        }
+      ],
+      "rules": [
+        {
+          "entityId": "fixture",
+          "label": "fixture",
+          "detail": "fixture"
+        }
+      ],
+      "hooks": [
+        {
+          "entityId": "fixture",
+          "label": "fixture",
+          "detail": "fixture"
+        }
+      ],
+      "prompts": [
+        {
+          "entityId": "fixture",
+          "label": "fixture",
+          "detail": "fixture"
         }
       ]
     },
-    "skills_backup_adopt_many": {
-      "records": [
+    "peer_sync_trigger": {
+      "config": {
+        "deviceId": "fixture",
+        "role": "off",
+        "listenAddr": "fixture",
+        "remoteUrl": "fixture",
+        "syncToken": "fixture",
+        "currentRev": 0,
+        "categories": {
+          "skills": false,
+          "mcp": false,
+          "rules": false,
+          "hooks": false,
+          "prompts": false
+        },
+        "excludedIds": [
+          "fixture"
+        ]
+      },
+      "runtime": {
+        "state": "off",
+        "connectedPeers": 0,
+        "trackedItems": 0,
+        "endpoints": [
+          {
+            "label": "fixture",
+            "address": "fixture",
+            "pairUri": "fixture"
+          }
+        ]
+      },
+      "activity": [
         {
-          "skill_name": "fixture",
-          "skill_path": "fixture",
-          "source_kind": "fixture",
-          "source": "fixture",
-          "source_ref": "fixture",
-          "source_version": "fixture",
-          "source_relative_path": "fixture",
-          "update_status": "fixture",
-          "origin": "fixture"
-        }
-      ],
-      "updated": [
-        {
-          "id": "fixture",
-          "installationId": "fixture",
-          "name": "fixture",
-          "tags": [
-            "fixture"
-          ],
-          "dependencies": [
-            "fixture"
-          ],
-          "dependents": [
-            "fixture"
-          ],
-          "dependencyIds": [
-            "fixture"
-          ],
-          "dependentIds": [
-            "fixture"
-          ],
-          "is_wrapper": false,
-          "visibility": "auto",
-          "agents": [
-            "codex"
-          ],
-          "paths": [
-            {
-              "path": "fixture",
-              "root": "fixture",
-              "scope": "fixture",
-              "agent": "codex",
-              "install_target": "fixture",
-              "source_kind": "fixture",
-              "symlink_status": "fixture",
-              "update_status": "fixture",
-              "sha256": "fixture",
-              "tags": [
-                "fixture"
-              ],
-              "effective_visibility": "auto"
-            }
-          ],
-          "source_summary": "fixture",
-          "install_targets": [
-            "fixture"
-          ],
-          "update_status": "fixture",
-          "is_system": false
-        }
-      ],
-      "skills": [
-        {
-          "id": "fixture",
-          "installationId": "fixture",
-          "name": "fixture",
-          "tags": [
-            "fixture"
-          ],
-          "dependencies": [
-            "fixture"
-          ],
-          "dependents": [
-            "fixture"
-          ],
-          "dependencyIds": [
-            "fixture"
-          ],
-          "dependentIds": [
-            "fixture"
-          ],
-          "is_wrapper": false,
-          "visibility": "auto",
-          "agents": [
-            "codex"
-          ],
-          "paths": [
-            {
-              "path": "fixture",
-              "root": "fixture",
-              "scope": "fixture",
-              "agent": "codex",
-              "install_target": "fixture",
-              "source_kind": "fixture",
-              "symlink_status": "fixture",
-              "update_status": "fixture",
-              "sha256": "fixture",
-              "tags": [
-                "fixture"
-              ],
-              "effective_visibility": "auto"
-            }
-          ],
-          "source_summary": "fixture",
-          "install_targets": [
-            "fixture"
-          ],
-          "update_status": "fixture",
-          "is_system": false
+          "id": 0,
+          "createdAt": 0,
+          "direction": "push",
+          "kind": "skill",
+          "entityId": "fixture",
+          "displayName": "fixture",
+          "action": "fixture",
+          "detail": "fixture"
         }
       ]
-    },
-    "skills_backup_disconnect": {
-      "disconnected": false
     },
     "skills_create": {
       "updated": [
@@ -3215,52 +2957,32 @@
       "id": "invalid",
       "result": null
     },
-    "skills_backup_status": {
+    "peer_sync_status": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null
     },
-    "skills_backup_configure": {
+    "peer_sync_configure": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null
     },
-    "skills_backup_sync": {
+    "peer_sync_test_connection": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null
     },
-    "skills_backup_now": {
+    "peer_sync_discover": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null
     },
-    "skills_backup_versions": {
+    "peer_sync_catalog": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null
     },
-    "skills_backup_pull": {
-      "jsonrpc": "1.0",
-      "id": "invalid",
-      "result": null
-    },
-    "skills_backup_restore": {
-      "jsonrpc": "1.0",
-      "id": "invalid",
-      "result": null
-    },
-    "skills_backup_adopt": {
-      "jsonrpc": "1.0",
-      "id": "invalid",
-      "result": null
-    },
-    "skills_backup_adopt_many": {
-      "jsonrpc": "1.0",
-      "id": "invalid",
-      "result": null
-    },
-    "skills_backup_disconnect": {
+    "peer_sync_trigger": {
       "jsonrpc": "1.0",
       "id": "invalid",
       "result": null
@@ -3602,6 +3324,14 @@
         "exists": false
       }
     },
+    "sync://changed": {
+      "id": 1,
+      "event": "sync://changed",
+      "payload": {
+        "state": "off",
+        "currentRev": 0
+      }
+    },
     "tendi://update-available": {
       "id": 1,
       "event": "tendi://update-available",
@@ -3658,6 +3388,11 @@
     "config://changed": {
       "id": "invalid",
       "event": "config://changed",
+      "payload": {}
+    },
+    "sync://changed": {
+      "id": "invalid",
+      "event": "sync://changed",
       "payload": {}
     },
     "tendi://update-available": {

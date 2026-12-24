@@ -303,20 +303,85 @@ pub(super) fn parse_analytics_line(line: &str, record: &mut SessionAnalyticsReco
         record.analytics.malformed_lines += 1;
         return;
     };
-    if !matches!(step_type(&value), Some("PLANNER_RESPONSE" | "CHECKPOINT")) {
-        return;
+    let time = timestamp(&value).unwrap_or_default();
+    let previous_stamp = record.state.last_timestamp.clone();
+    if !time.is_empty() {
+        record.state.last_timestamp = time.to_owned();
     }
-    let Some(time) = timestamp(&value) else {
-        return;
-    };
+    let status = value.get("status").and_then(Value::as_str).unwrap_or("");
+    let is_canceled = matches!(status, "CANCELED" | "CANCELLED" | "ABORTED" | "INTERRUPTED");
+
+    match step_type(&value) {
+        Some("USER_INPUT") => {
+            if value.get("source").and_then(Value::as_str) != Some("USER_EXPLICIT") {
+                return;
+            }
+            let end = if previous_stamp.is_empty() {
+                time
+            } else {
+                previous_stamp.as_str()
+            };
+            crate::analytics::close_open_run(record, end, true);
+            if !time.is_empty() {
+                crate::analytics::start_open_run(record, time.to_owned());
+            }
+        }
+        Some("CHECKPOINT") => {
+            if !time.is_empty() {
+                record.analytics.compactions.push(time.to_owned());
+                record_antigravity_usage(&value, time, record);
+            }
+        }
+        Some("PLANNER_RESPONSE") => {
+            if let Some(model) = content(&value, "model") {
+                crate::analytics::set_model(record, model);
+            }
+            if !time.is_empty() {
+                record_antigravity_usage(&value, time, record);
+            }
+            let tool_calls = value
+                .get("tool_calls")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            for call in tool_calls {
+                if content(call, "name").is_some() {
+                    crate::analytics::record_tool_call(call, time, record);
+                }
+            }
+            if is_canceled {
+                if !time.is_empty() {
+                    record.analytics.aborts.push(time.to_owned());
+                }
+                crate::analytics::close_open_run(record, time, false);
+            } else if status == "DONE"
+                && tool_calls.is_empty()
+                && content(&value, "content").is_some()
+            {
+                crate::analytics::close_open_run(record, time, true);
+            }
+        }
+        _ => {
+            if is_canceled {
+                if !time.is_empty() {
+                    record.analytics.aborts.push(time.to_owned());
+                }
+                crate::analytics::close_open_run(record, time, false);
+            }
+        }
+    }
+}
+
+fn record_antigravity_usage(value: &Value, time: &str, record: &mut SessionAnalyticsRecord) {
     let tokens = |key: &str| value.get(key).and_then(Value::as_u64).unwrap_or_default();
     // Antigravity records cache reads separately from fresh input.
     let cached_input_tokens = tokens("cache_read_tokens");
     let input_tokens = tokens("input_tokens").saturating_add(cached_input_tokens);
     let output_tokens = tokens("output_tokens");
+    let model = content(value, "model").unwrap_or_default().to_owned();
     record.record_response_usage(
         time.to_owned(),
-        content(&value, "model").unwrap_or_default().to_owned(),
+        model,
         AnalyticsTokenUsage {
             input_tokens,
             cached_input_tokens,

@@ -263,146 +263,57 @@ fn projection_refresh_contention_leaves_durable_work_pending() {
 }
 
 #[test]
-#[cfg(unix)]
-fn offline_sync_refreshes_enabled_inventory_and_saved_exclusions() {
-    const CHILD_HOME: &str = "TENDI_CLI_SYNC_TEST_HOME";
-    let Ok(home) = env::var(CHILD_HOME) else {
-        let root = env::temp_dir().join(format!(
-            "tendi-cli-sync-inventory-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(root.join("home")).unwrap();
-        std::fs::create_dir_all(root.join("workspace")).unwrap();
-        let root = root.canonicalize().unwrap();
-        let output = std::process::Command::new(env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "tests::offline_sync_refreshes_enabled_inventory_and_saved_exclusions",
-                "--nocapture",
-            ])
-            .env_clear()
-            .env("PATH", env::var_os("PATH").unwrap_or_default())
-            .env("HOME", root.join("home"))
-            .env(CHILD_HOME, root.join("home"))
-            .current_dir(root.join("workspace"))
-            .output()
-            .unwrap();
-        let _ = std::fs::remove_dir_all(root);
-        assert!(
-            output.status.success(),
-            "isolated sync test failed:\n{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return;
+fn sync_cli_parses_main_peer_and_test_subcommands() {
+    let cli = Cli::try_parse_from(["tendi", "sync", "main", "--listen", "100.64.0.1:17890"]).unwrap();
+    let Command::Sync {
+        command: SyncCommand::Main { listen, .. },
+    } = cli.command
+    else {
+        panic!("unexpected command");
     };
-    let home = std::path::PathBuf::from(home);
-    let root = home.parent().unwrap();
-    let cwd = root.join("workspace");
-    let store = tendi_core::storage::Store::open(root.join("state.db")).unwrap();
-    let skill_root = home.join(".agents/skills");
-    let write_skill = |name: &str| {
-        let path = skill_root.join(name);
-        std::fs::create_dir_all(&path).unwrap();
-        std::fs::write(
-            path.join("SKILL.md"),
-            format!("---\nname: {name}\ndescription: Test skill\n---\n{name}\n"),
-        )
-        .unwrap();
-        tendi_core::skill_backup::adopt_skill_for_backup(&store, &cwd, &path, name).unwrap();
+    assert_eq!(listen, "100.64.0.1:17890");
+
+    let cli = Cli::try_parse_from([
+        "tendi",
+        "sync",
+        "peer",
+        "100.64.0.1:17890",
+        "--token",
+        "secret-token",
+    ])
+    .unwrap();
+    let Command::Sync {
+        command: SyncCommand::Peer { remote_url, token, .. },
+    } = cli.command
+    else {
+        panic!("unexpected command");
     };
-    write_skill("keep");
-    write_skill("excluded");
-    std::fs::create_dir_all(home.join(".codex")).unwrap();
-    std::fs::write(
-        home.join(".codex/config.toml"),
-        "[mcp_servers.synced]\ncommand = '/bin/echo'\n",
-    )
-    .unwrap();
-    std::fs::write(home.join(".codex/AGENTS.md"), "First rule\n").unwrap();
-    std::fs::create_dir_all(home.join(".claude")).unwrap();
-    std::fs::write(
-        home.join(".claude/settings.json"),
-        r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo synced"}]}]}}"#,
-    )
-    .unwrap();
-    let mut config = tendi_core::skill_backup::BackupConfig::new("", root.join("checkout"));
-    store.save_skill_backup_config(&config).unwrap();
-    refresh_backup_inventory(&store, &cwd).unwrap();
-    for domain in ["skills", "mcp", "rules", "hooks"] {
-        assert_eq!(
-            store.projection_status(domain, &cwd).unwrap(),
-            tendi_core::storage::ProjectionStatus::Fresh
-        );
-    }
-    let catalog = tendi_core::skill_backup::backup_catalog(&store, &cwd).unwrap();
-    assert!(!catalog.mcp.is_empty());
-    assert!(!catalog.rules.is_empty());
-    assert!(!catalog.hooks.is_empty());
-    config.contents.skills.excluded = vec![
-        catalog
-            .skills
-            .iter()
-            .find(|item| item.label == "excluded")
-            .unwrap()
-            .id
-            .clone(),
-    ];
-    store.save_skill_backup_config(&config).unwrap();
+    assert_eq!(remote_url, "100.64.0.1:17890");
+    assert_eq!(token.as_deref(), Some("secret-token"));
 
-    std::fs::remove_dir_all(skill_root.join("keep")).unwrap();
-    write_skill("fresh");
-    std::fs::write(home.join(".codex/AGENTS.md"), "Updated rule\n").unwrap();
-    refresh_backup_inventory(&store, &cwd).unwrap();
-    let report = tendi_core::skill_backup::backup_now(&store, &cwd).unwrap();
-    assert_eq!(report.manifest.skills.len(), 1);
-    assert_eq!(report.manifest.skills[0].name, "fresh");
-    for category in ["mcp", "rules", "hooks"] {
-        assert!(
-            report
-                .manifest
-                .artifacts
-                .iter()
-                .any(|artifact| artifact.category == category)
-        );
-    }
-    let rule = report
-        .manifest
-        .artifacts
-        .iter()
-        .find(|artifact| artifact.category == "rules" && artifact.agent == "codex")
-        .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(
-            config
-                .checkout_path
-                .join("rules")
-                .join(&rule.id)
-                .join(&rule.files[0].path)
-        )
-        .unwrap(),
-        "Updated rule\n"
-    );
+    let cli = Cli::try_parse_from([
+        "tendi",
+        "sync",
+        "peer",
+        "tendi-sync://100.64.0.1:17890#secret-token",
+    ])
+    .unwrap();
+    let Command::Sync {
+        command: SyncCommand::Peer { remote_url, token, .. },
+    } = cli.command
+    else {
+        panic!("unexpected command");
+    };
+    assert_eq!(remote_url, "tendi-sync://100.64.0.1:17890#secret-token");
+    assert!(token.is_none());
 
-    config.contents.skills.enabled = false;
-    config.contents.mcp.enabled = false;
-    config.contents.rules.enabled = false;
-    config.contents.hooks.enabled = false;
-    store.save_skill_backup_config(&config).unwrap();
-    for domain in ["skills", "mcp", "rules", "hooks"] {
-        store.invalidate_projection(domain, &cwd).unwrap();
-    }
-    refresh_backup_inventory(&store, &cwd).unwrap();
-    for domain in ["skills", "mcp", "rules", "hooks"] {
-        assert_ne!(
-            store.projection_status(domain, &cwd).unwrap(),
-            tendi_core::storage::ProjectionStatus::Fresh
-        );
-    }
+    let cli = Cli::try_parse_from(["tendi", "sync", "discover", "--json"]).unwrap();
+    assert!(matches!(
+        cli.command,
+        Command::Sync {
+            command: SyncCommand::Discover { json: true }
+        }
+    ));
 }
 
 #[test]
@@ -483,28 +394,6 @@ fn skill_restore_accepts_dry_run_and_yes() {
 }
 
 #[test]
-fn skill_backup_configure_accepts_a_remote_without_a_device_label() {
-    let cli = Cli::try_parse_from([
-        "tendi",
-        "skills",
-        "sync",
-        "configure",
-        "git@github.com:example/skills.git",
-    ])
-    .unwrap();
-    let Command::Skills {
-        command:
-            SkillCommand::Sync {
-                command: BackupCommand::Configure { remote_url, .. },
-            },
-    } = cli.command
-    else {
-        panic!("unexpected command");
-    };
-    assert_eq!(remote_url, "git@github.com:example/skills.git");
-}
-
-#[test]
 fn generated_runtime_client_emits_json_rpc_method_and_params() {
     let mut client = RuntimeClient::new();
     let request =
@@ -512,35 +401,6 @@ fn generated_runtime_client_emits_json_rpc_method_and_params() {
     assert_eq!(request.jsonrpc, "2.0");
     assert_eq!(request.method, "sessions_snapshot");
     assert_eq!(request.params, serde_json::json!({}));
-}
-
-#[test]
-fn sync_pull_accepts_a_destination_and_preview_without_a_history_revision() {
-    let cli = Cli::try_parse_from([
-        "tendi",
-        "skills",
-        "sync",
-        "pull",
-        "--to",
-        "codex",
-        "--dry-run",
-    ])
-    .unwrap();
-    let Command::Skills {
-        command:
-            SkillCommand::Sync {
-                command:
-                    BackupCommand::Pull {
-                        to, scope, dry_run, ..
-                    },
-            },
-    } = cli.command
-    else {
-        panic!("unexpected command");
-    };
-    assert_eq!(to.id(), "codex");
-    assert_eq!(scope, tendi_core::SkillInstallScope::Global);
-    assert!(dry_run);
 }
 
 #[test]
@@ -606,4 +466,106 @@ fn isolated_database_test_root(test_name: &str) -> Option<std::path::PathBuf> {
         String::from_utf8_lossy(&output.stderr)
     );
     None
+}
+
+#[test]
+fn sessions_stats_cli_flags_and_conflicts_parse_as_expected() {
+    assert!(
+        Cli::try_parse_from([
+            "tendi",
+            "sessions",
+            "stats",
+            "--all",
+            "--by",
+            "month",
+            "--rank-sessions",
+            "aborts",
+            "--top",
+            "15",
+            "--cwd",
+            "/repo/a",
+            "--cwd",
+            "/repo/b",
+            "--cwd-exact",
+            "--agent",
+            "codex",
+            "--refresh",
+            "--json",
+        ])
+        .is_ok()
+    );
+    assert!(
+        Cli::try_parse_from([
+            "tendi",
+            "sessions",
+            "stats",
+            "--since",
+            "2026-01-01",
+            "--until",
+            "2026-12-31",
+            "--by",
+            "week",
+            "--json",
+        ])
+        .is_ok()
+    );
+    for invalid in [
+        vec!["tendi", "sessions", "stats", "--all", "--days", "30"],
+        vec![
+            "tendi",
+            "sessions",
+            "stats",
+            "--all",
+            "--since",
+            "2026-01-01",
+        ],
+        vec![
+            "tendi",
+            "sessions",
+            "stats",
+            "--days",
+            "30",
+            "--since",
+            "2026-01-01",
+        ],
+        vec!["tendi", "sessions", "stats", "--cwd-exact"],
+    ] {
+        assert!(
+            Cli::try_parse_from(invalid.clone()).is_err(),
+            "expected error for {invalid:?}"
+        );
+    }
+}
+
+#[test]
+fn run_changeset_reserves_skill_directories_before_preparing_write_transaction() {
+    let Some(root) = isolated_database_test_root(
+        "run_changeset_reserves_skill_directories_before_preparing_write_transaction",
+    ) else {
+        return;
+    };
+    let skill_dir = root.join("skills/demo");
+    let skill_file = skill_dir.join("SKILL.md");
+    let policy_file = skill_dir.join("agents/openai.yaml");
+    std::fs::create_dir_all(&skill_dir).unwrap();
+    std::fs::write(&skill_file, "---\nname: demo\n---\n").unwrap();
+
+    let changeset = tendi_core::skills::ChangeSet {
+        changes: vec![tendi_core::skills::FileChange {
+            path: policy_file.clone(),
+            before_sha256: None,
+            before: None,
+            after: "policy:\n  allow_implicit_invocation: false\n".to_string(),
+        }],
+    };
+    unsafe {
+        env::set_var("TENDI_DB_PATH", root.join("tendi.sqlite3"));
+    }
+    let applied = run_changeset(changeset, false, true, &root, &[skill_dir]).unwrap();
+    assert!(applied);
+    assert!(
+        std::fs::read_to_string(&policy_file)
+            .unwrap()
+            .contains("allow_implicit_invocation: false")
+    );
 }

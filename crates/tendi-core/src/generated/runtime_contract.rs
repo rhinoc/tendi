@@ -5,7 +5,7 @@ pub use serde_json::Value;
 pub const PROTOCOL_VERSION: u64 = 2;
 pub const SCHEMA_VERSION: u64 = 1;
 pub const RUNTIME_CONTRACT_FINGERPRINT: &str =
-    "10916582dbba14b240c4d4d1470b97c68ec12b16f7b294af71920e5f16d1c7d7";
+    "a8f54cb5334501f623650fb3b48a35e912de33d2e9bcbf1308f84537b8bac485";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -186,157 +186,136 @@ pub struct ProjectScanResult {
     pub scopes: ProjectScanScopeList,
     pub warnings: Vec<String>,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupConfig {
-    #[serde(rename = "remoteUrl")]
-    pub remote_url: String,
-    #[serde(rename = "checkoutPath")]
-    pub checkout_path: String,
-    pub contents: BackupContents,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PeerSyncRole {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "main")]
+    Main,
+    #[serde(rename = "peer")]
+    Peer,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupCatalogItem {
-    pub id: String,
+pub struct PeerSyncCategories {
+    pub skills: bool,
+    pub mcp: bool,
+    pub rules: bool,
+    pub hooks: bool,
+    pub prompts: bool,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerSyncConfig {
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    pub role: PeerSyncRole,
+    #[serde(rename = "listenAddr")]
+    pub listen_addr: String,
+    #[serde(rename = "remoteUrl")]
+    pub remote_url: String,
+    #[serde(rename = "syncToken")]
+    pub sync_token: String,
+    #[serde(rename = "currentRev")]
+    pub current_rev: u64,
+    #[serde(rename = "lastSyncedAt")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_synced_at: Option<u64>,
+    pub categories: PeerSyncCategories,
+    #[serde(rename = "excludedIds")]
+    pub excluded_ids: StringList,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerSyncCatalogItem {
+    #[serde(rename = "entityId")]
+    pub entity_id: String,
     pub label: String,
     pub detail: String,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupCatalog {
-    pub skills: Vec<BackupCatalogItem>,
-    pub mcp: Vec<BackupCatalogItem>,
-    pub rules: Vec<BackupCatalogItem>,
-    pub hooks: Vec<BackupCatalogItem>,
+pub struct PeerSyncCatalogResponse {
+    pub skills: Vec<PeerSyncCatalogItem>,
+    pub mcp: Vec<PeerSyncCatalogItem>,
+    pub rules: Vec<PeerSyncCatalogItem>,
+    pub hooks: Vec<PeerSyncCatalogItem>,
+    pub prompts: Vec<PeerSyncCatalogItem>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupSkillStatus {
-    #[serde(rename = "skillPath")]
-    pub skill_path: String,
+pub struct LocalSyncEndpoint {
+    pub label: String,
+    pub address: String,
+    #[serde(rename = "pairUri")]
+    pub pair_uri: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscoveredSyncMain {
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    #[serde(rename = "machineName")]
+    pub machine_name: String,
+    pub address: String,
+    pub source: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerSyncDiscoverResponse {
+    pub mains: Vec<DiscoveredSyncMain>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerSyncRuntimeState {
     pub state: String,
+    #[serde(rename = "boundAddr")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
+    pub bound_addr: Option<String>,
+    #[serde(rename = "connectedPeers")]
+    pub connected_peers: u64,
+    #[serde(rename = "peerDeviceId")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub peer_device_id: Option<String>,
+    #[serde(rename = "lastError")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(rename = "trackedItems")]
+    pub tracked_items: u64,
+    pub endpoints: Vec<LocalSyncEndpoint>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupVersion {
-    pub id: String,
+pub struct PeerSyncActivityItem {
+    pub id: u64,
     #[serde(rename = "createdAt")]
     pub created_at: u64,
-    pub summary: String,
-}
-pub type BackupVersionList = Vec<BackupVersion>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupStatusResponse {
-    pub config: JsonValue,
-    pub statuses: Vec<BackupSkillStatus>,
-    pub versions: BackupVersionList,
-    pub catalog: BackupCatalog,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupSyncResponse {
-    pub scheduled: bool,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupFile {
-    pub path: String,
-    pub sha256: String,
-    pub size: u64,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupSkillSource {
+    pub direction: String,
     pub kind: String,
+    #[serde(rename = "entityId")]
+    pub entity_id: String,
+    #[serde(rename = "displayName")]
+    pub display_name: String,
+    pub action: String,
+    pub detail: String,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerSyncStatusResponse {
+    pub config: PeerSyncConfig,
+    pub runtime: PeerSyncRuntimeState,
+    pub activity: Vec<PeerSyncActivityItem>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PeerSyncTestConnectionResponse {
+    pub ok: bool,
+    #[serde(rename = "mainDeviceId")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
+    pub main_device_id: Option<String>,
+    #[serde(rename = "currentRev")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub source_ref: Option<String>,
+    pub current_rev: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub source_version: Option<String>,
+    pub error: Option<String>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncChangedEvent {
+    pub state: String,
+    #[serde(rename = "currentRev")]
+    pub current_rev: u64,
+    #[serde(rename = "lastSyncedAt")]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub source_relative_path: Option<String>,
-    pub origin: String,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupSkill {
-    pub id: String,
-    pub name: String,
-    pub source: BackupSkillSource,
-    pub files: Vec<BackupFile>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupExcludedSkill {
-    pub name: String,
-    pub reason: String,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupArtifact {
-    pub id: String,
-    pub category: String,
-    pub name: String,
-    pub agent: String,
-    #[serde(rename = "sourceRelativePath")]
-    pub source_relative_path: String,
-    #[serde(rename = "entryKey")]
-    pub entry_key: String,
-    #[serde(rename = "entrySelector")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub entry_selector: Option<Vec<String>>,
-    pub files: Vec<BackupFile>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupManifest {
-    pub version: u64,
-    pub device_label: String,
-    pub skills: Vec<BackupSkill>,
-    pub artifacts: Vec<BackupArtifact>,
-    pub excluded: Vec<BackupExcludedSkill>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupSyncReport {
-    pub manifest: BackupManifest,
-    pub commit: Option<String>,
-    pub pushed: bool,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupRestoreOperation {
-    pub id: String,
-    pub name: String,
-    pub category: String,
-    pub target: String,
-    pub status: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupRestoreResponse {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub revision: Option<String>,
-    #[serde(rename = "targetRoot")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub target_root: Option<String>,
-    pub operations: Vec<BackupRestoreOperation>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub updated: Option<SkillRecordList>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillSourceRecord {
-    pub skill_name: String,
-    pub skill_path: String,
-    pub source_kind: String,
-    pub source: Option<String>,
-    pub source_ref: Option<String>,
-    pub source_version: Option<String>,
-    pub source_relative_path: Option<String>,
-    pub update_status: String,
-    pub origin: String,
-}
-pub type SkillSourceRecordList = Vec<SkillSourceRecord>;
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupAdoptResponse {
-    pub records: SkillSourceRecordList,
-    pub updated: SkillRecordList,
-    pub skills: SkillRecordList,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupDisconnectResponse {
-    pub disconnected: bool,
+    pub last_synced_at: Option<u64>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InstallableSkill {
@@ -833,81 +812,32 @@ pub struct PromptsDeleteManyRequest {
     pub ids: StringList,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupCategorySelection {
-    pub enabled: bool,
-    pub excluded: Vec<String>,
+pub struct PeerSyncConfigureRequest {
+    pub role: PeerSyncRole,
+    #[serde(rename = "listenAddr")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listen_addr: Option<String>,
+    #[serde(rename = "remoteUrl")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_url: Option<String>,
+    #[serde(rename = "syncToken")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync_token: Option<String>,
+    #[serde(rename = "regenerateToken")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub regenerate_token: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categories: Option<PeerSyncCategories>,
+    #[serde(rename = "excludedIds")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excluded_ids: Option<StringList>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupContents {
-    pub skills: BackupCategorySelection,
-    pub mcp: BackupCategorySelection,
-    pub rules: BackupCategorySelection,
-    pub hooks: BackupCategorySelection,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupConfigureRequest {
-    pub repository: String,
-    #[serde(rename = "checkoutPath")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub checkout_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub contents: Option<BackupContents>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupVersionsRequest {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limit: Option<u64>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BackupRestoreResolution {
-    pub id: String,
-    pub action: String,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupPullRequest {
-    pub target: String,
-    pub scope: String,
-    #[serde(rename = "dryRun")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dry_run: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub confirmed: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub revision: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolutions: Option<Vec<BackupRestoreResolution>>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupRestoreRequest {
-    pub revision: String,
-    #[serde(rename = "skillIds")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub skill_ids: Option<StringList>,
-    pub target: String,
-    pub scope: String,
-    #[serde(rename = "dryRun")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dry_run: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub confirmed: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolutions: Option<Vec<BackupRestoreResolution>>,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupAdoptRequest {
-    pub name: String,
-    #[serde(rename = "skillPath")]
-    pub skill_path: String,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupAdoptManyEntry {
-    pub name: String,
-    #[serde(rename = "skillPath")]
-    pub skill_path: String,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SkillsBackupAdoptManyRequest {
-    pub skills: Vec<SkillsBackupAdoptManyEntry>,
+pub struct PeerSyncTestConnectionRequest {
+    #[serde(rename = "remoteUrl")]
+    pub remote_url: String,
+    #[serde(rename = "syncToken")]
+    pub sync_token: String,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SkillsCreateRequest {
@@ -2749,17 +2679,13 @@ pub type SessionTranscriptLocatorResponse = TranscriptLocatorPage;
 pub type SessionTranscriptSearchResponse = TranscriptSearchResult;
 pub type SkillsTargetsRequest = EmptyRequest;
 pub type SkillsTargetsResponse = SkillTargetRecordList;
-pub type SkillsBackupStatusRequest = EmptyRequest;
-pub type SkillsBackupConfigureResponse = BackupConfig;
-pub type SkillsBackupSyncRequest = EmptyRequest;
-pub type SkillsBackupNowRequest = EmptyRequest;
-pub type SkillsBackupNowResponse = BackupSyncReport;
-pub type SkillsBackupVersionsResponse = BackupVersionList;
-pub type SkillsBackupPullResponse = BackupRestoreResponse;
-pub type SkillsBackupRestoreResponse = BackupRestoreResponse;
-pub type SkillsBackupAdoptResponse = BackupAdoptResponse;
-pub type SkillsBackupAdoptManyResponse = BackupAdoptResponse;
-pub type SkillsBackupDisconnectRequest = EmptyRequest;
+pub type PeerSyncStatusRequest = EmptyRequest;
+pub type PeerSyncConfigureResponse = PeerSyncStatusResponse;
+
+pub type PeerSyncDiscoverRequest = EmptyRequest;
+pub type PeerSyncCatalogRequest = EmptyRequest;
+pub type PeerSyncTriggerRequest = EmptyRequest;
+pub type PeerSyncTriggerResponse = PeerSyncStatusResponse;
 
 pub type SkillsAddPreviewReadResponse = SkillPreviewReadResponse;
 
@@ -2927,26 +2853,18 @@ pub enum CommandRequest {
     SessionTranscriptSearch(SessionTranscriptSearchRequest),
     #[serde(rename = "skills_targets")]
     SkillsTargets(SkillsTargetsRequest),
-    #[serde(rename = "skills_backup_status")]
-    SkillsBackupStatus(SkillsBackupStatusRequest),
-    #[serde(rename = "skills_backup_configure")]
-    SkillsBackupConfigure(SkillsBackupConfigureRequest),
-    #[serde(rename = "skills_backup_sync")]
-    SkillsBackupSync(SkillsBackupSyncRequest),
-    #[serde(rename = "skills_backup_now")]
-    SkillsBackupNow(SkillsBackupNowRequest),
-    #[serde(rename = "skills_backup_versions")]
-    SkillsBackupVersions(SkillsBackupVersionsRequest),
-    #[serde(rename = "skills_backup_pull")]
-    SkillsBackupPull(SkillsBackupPullRequest),
-    #[serde(rename = "skills_backup_restore")]
-    SkillsBackupRestore(SkillsBackupRestoreRequest),
-    #[serde(rename = "skills_backup_adopt")]
-    SkillsBackupAdopt(SkillsBackupAdoptRequest),
-    #[serde(rename = "skills_backup_adopt_many")]
-    SkillsBackupAdoptMany(SkillsBackupAdoptManyRequest),
-    #[serde(rename = "skills_backup_disconnect")]
-    SkillsBackupDisconnect(SkillsBackupDisconnectRequest),
+    #[serde(rename = "peer_sync_status")]
+    PeerSyncStatus(PeerSyncStatusRequest),
+    #[serde(rename = "peer_sync_configure")]
+    PeerSyncConfigure(PeerSyncConfigureRequest),
+    #[serde(rename = "peer_sync_test_connection")]
+    PeerSyncTestConnection(PeerSyncTestConnectionRequest),
+    #[serde(rename = "peer_sync_discover")]
+    PeerSyncDiscover(PeerSyncDiscoverRequest),
+    #[serde(rename = "peer_sync_catalog")]
+    PeerSyncCatalog(PeerSyncCatalogRequest),
+    #[serde(rename = "peer_sync_trigger")]
+    PeerSyncTrigger(PeerSyncTriggerRequest),
     #[serde(rename = "skills_create")]
     SkillsCreate(SkillsCreateRequest),
     #[serde(rename = "skills_add")]
@@ -3153,26 +3071,18 @@ pub enum CommandResult {
     SessionTranscriptSearch(SessionTranscriptSearchResponse),
     #[serde(rename = "skills_targets")]
     SkillsTargets(SkillsTargetsResponse),
-    #[serde(rename = "skills_backup_status")]
-    SkillsBackupStatus(SkillsBackupStatusResponse),
-    #[serde(rename = "skills_backup_configure")]
-    SkillsBackupConfigure(SkillsBackupConfigureResponse),
-    #[serde(rename = "skills_backup_sync")]
-    SkillsBackupSync(SkillsBackupSyncResponse),
-    #[serde(rename = "skills_backup_now")]
-    SkillsBackupNow(SkillsBackupNowResponse),
-    #[serde(rename = "skills_backup_versions")]
-    SkillsBackupVersions(SkillsBackupVersionsResponse),
-    #[serde(rename = "skills_backup_pull")]
-    SkillsBackupPull(SkillsBackupPullResponse),
-    #[serde(rename = "skills_backup_restore")]
-    SkillsBackupRestore(SkillsBackupRestoreResponse),
-    #[serde(rename = "skills_backup_adopt")]
-    SkillsBackupAdopt(SkillsBackupAdoptResponse),
-    #[serde(rename = "skills_backup_adopt_many")]
-    SkillsBackupAdoptMany(SkillsBackupAdoptManyResponse),
-    #[serde(rename = "skills_backup_disconnect")]
-    SkillsBackupDisconnect(SkillsBackupDisconnectResponse),
+    #[serde(rename = "peer_sync_status")]
+    PeerSyncStatus(PeerSyncStatusResponse),
+    #[serde(rename = "peer_sync_configure")]
+    PeerSyncConfigure(PeerSyncConfigureResponse),
+    #[serde(rename = "peer_sync_test_connection")]
+    PeerSyncTestConnection(PeerSyncTestConnectionResponse),
+    #[serde(rename = "peer_sync_discover")]
+    PeerSyncDiscover(PeerSyncDiscoverResponse),
+    #[serde(rename = "peer_sync_catalog")]
+    PeerSyncCatalog(PeerSyncCatalogResponse),
+    #[serde(rename = "peer_sync_trigger")]
+    PeerSyncTrigger(PeerSyncTriggerResponse),
     #[serde(rename = "skills_create")]
     SkillsCreate(SkillsCreateResponse),
     #[serde(rename = "skills_add")]
@@ -3313,16 +3223,12 @@ pub enum CommandName {
     SessionTranscriptLocator,
     SessionTranscriptSearch,
     SkillsTargets,
-    SkillsBackupStatus,
-    SkillsBackupConfigure,
-    SkillsBackupSync,
-    SkillsBackupNow,
-    SkillsBackupVersions,
-    SkillsBackupPull,
-    SkillsBackupRestore,
-    SkillsBackupAdopt,
-    SkillsBackupAdoptMany,
-    SkillsBackupDisconnect,
+    PeerSyncStatus,
+    PeerSyncConfigure,
+    PeerSyncTestConnection,
+    PeerSyncDiscover,
+    PeerSyncCatalog,
+    PeerSyncTrigger,
     SkillsCreate,
     SkillsAdd,
     SkillsAddPreviewRead,
@@ -3428,16 +3334,12 @@ impl CommandName {
             "session_transcript_locator" => Some(Self::SessionTranscriptLocator),
             "session_transcript_search" => Some(Self::SessionTranscriptSearch),
             "skills_targets" => Some(Self::SkillsTargets),
-            "skills_backup_status" => Some(Self::SkillsBackupStatus),
-            "skills_backup_configure" => Some(Self::SkillsBackupConfigure),
-            "skills_backup_sync" => Some(Self::SkillsBackupSync),
-            "skills_backup_now" => Some(Self::SkillsBackupNow),
-            "skills_backup_versions" => Some(Self::SkillsBackupVersions),
-            "skills_backup_pull" => Some(Self::SkillsBackupPull),
-            "skills_backup_restore" => Some(Self::SkillsBackupRestore),
-            "skills_backup_adopt" => Some(Self::SkillsBackupAdopt),
-            "skills_backup_adopt_many" => Some(Self::SkillsBackupAdoptMany),
-            "skills_backup_disconnect" => Some(Self::SkillsBackupDisconnect),
+            "peer_sync_status" => Some(Self::PeerSyncStatus),
+            "peer_sync_configure" => Some(Self::PeerSyncConfigure),
+            "peer_sync_test_connection" => Some(Self::PeerSyncTestConnection),
+            "peer_sync_discover" => Some(Self::PeerSyncDiscover),
+            "peer_sync_catalog" => Some(Self::PeerSyncCatalog),
+            "peer_sync_trigger" => Some(Self::PeerSyncTrigger),
             "skills_create" => Some(Self::SkillsCreate),
             "skills_add" => Some(Self::SkillsAdd),
             "skills_add_preview_read" => Some(Self::SkillsAddPreviewRead),
@@ -3544,16 +3446,12 @@ impl CommandName {
             Self::SessionTranscriptLocator => "session_transcript_locator",
             Self::SessionTranscriptSearch => "session_transcript_search",
             Self::SkillsTargets => "skills_targets",
-            Self::SkillsBackupStatus => "skills_backup_status",
-            Self::SkillsBackupConfigure => "skills_backup_configure",
-            Self::SkillsBackupSync => "skills_backup_sync",
-            Self::SkillsBackupNow => "skills_backup_now",
-            Self::SkillsBackupVersions => "skills_backup_versions",
-            Self::SkillsBackupPull => "skills_backup_pull",
-            Self::SkillsBackupRestore => "skills_backup_restore",
-            Self::SkillsBackupAdopt => "skills_backup_adopt",
-            Self::SkillsBackupAdoptMany => "skills_backup_adopt_many",
-            Self::SkillsBackupDisconnect => "skills_backup_disconnect",
+            Self::PeerSyncStatus => "peer_sync_status",
+            Self::PeerSyncConfigure => "peer_sync_configure",
+            Self::PeerSyncTestConnection => "peer_sync_test_connection",
+            Self::PeerSyncDiscover => "peer_sync_discover",
+            Self::PeerSyncCatalog => "peer_sync_catalog",
+            Self::PeerSyncTrigger => "peer_sync_trigger",
             Self::SkillsCreate => "skills_create",
             Self::SkillsAdd => "skills_add",
             Self::SkillsAddPreviewRead => "skills_add_preview_read",
@@ -4180,17 +4078,17 @@ pub fn command_metadata(name: &str) -> Option<CommandMetadata> {
             internal: false,
             deprecated: false,
         }),
-        "skills_backup_status" => Some(CommandMetadata {
-            name: "skills_backup_status",
+        "peer_sync_status" => Some(CommandMetadata {
+            name: "peer_sync_status",
             owner: Owner::Daemon,
             execution: Execution::Read,
-            serialized_write: true,
+            serialized_write: false,
             requires_params: false,
             internal: false,
             deprecated: false,
         }),
-        "skills_backup_configure" => Some(CommandMetadata {
-            name: "skills_backup_configure",
+        "peer_sync_configure" => Some(CommandMetadata {
+            name: "peer_sync_configure",
             owner: Owner::Daemon,
             execution: Execution::Write,
             serialized_write: true,
@@ -4198,26 +4096,8 @@ pub fn command_metadata(name: &str) -> Option<CommandMetadata> {
             internal: false,
             deprecated: false,
         }),
-        "skills_backup_sync" => Some(CommandMetadata {
-            name: "skills_backup_sync",
-            owner: Owner::Daemon,
-            execution: Execution::Write,
-            serialized_write: true,
-            requires_params: false,
-            internal: false,
-            deprecated: false,
-        }),
-        "skills_backup_now" => Some(CommandMetadata {
-            name: "skills_backup_now",
-            owner: Owner::Daemon,
-            execution: Execution::Write,
-            serialized_write: true,
-            requires_params: false,
-            internal: false,
-            deprecated: false,
-        }),
-        "skills_backup_versions" => Some(CommandMetadata {
-            name: "skills_backup_versions",
+        "peer_sync_test_connection" => Some(CommandMetadata {
+            name: "peer_sync_test_connection",
             owner: Owner::Daemon,
             execution: Execution::Read,
             serialized_write: false,
@@ -4225,44 +4105,26 @@ pub fn command_metadata(name: &str) -> Option<CommandMetadata> {
             internal: false,
             deprecated: false,
         }),
-        "skills_backup_pull" => Some(CommandMetadata {
-            name: "skills_backup_pull",
+        "peer_sync_discover" => Some(CommandMetadata {
+            name: "peer_sync_discover",
             owner: Owner::Daemon,
-            execution: Execution::Write,
-            serialized_write: true,
-            requires_params: true,
+            execution: Execution::Read,
+            serialized_write: false,
+            requires_params: false,
             internal: false,
             deprecated: false,
         }),
-        "skills_backup_restore" => Some(CommandMetadata {
-            name: "skills_backup_restore",
+        "peer_sync_catalog" => Some(CommandMetadata {
+            name: "peer_sync_catalog",
             owner: Owner::Daemon,
-            execution: Execution::Write,
-            serialized_write: true,
-            requires_params: true,
+            execution: Execution::Read,
+            serialized_write: false,
+            requires_params: false,
             internal: false,
             deprecated: false,
         }),
-        "skills_backup_adopt" => Some(CommandMetadata {
-            name: "skills_backup_adopt",
-            owner: Owner::Daemon,
-            execution: Execution::Write,
-            serialized_write: true,
-            requires_params: true,
-            internal: false,
-            deprecated: false,
-        }),
-        "skills_backup_adopt_many" => Some(CommandMetadata {
-            name: "skills_backup_adopt_many",
-            owner: Owner::Daemon,
-            execution: Execution::Write,
-            serialized_write: true,
-            requires_params: true,
-            internal: false,
-            deprecated: false,
-        }),
-        "skills_backup_disconnect" => Some(CommandMetadata {
-            name: "skills_backup_disconnect",
+        "peer_sync_trigger" => Some(CommandMetadata {
+            name: "peer_sync_trigger",
             owner: Owner::Daemon,
             execution: Execution::Write,
             serialized_write: true,
@@ -4790,28 +4652,12 @@ pub fn validate_request(name: &str, args: &Value) -> Result<(), String> {
             serde_json::from_value::<SessionTranscriptSearchRequest>(args.clone())
                 .map_err(|error| format!("request is invalid: {error}"))?;
         }
-        "skills_backup_configure" => {
-            serde_json::from_value::<SkillsBackupConfigureRequest>(args.clone())
+        "peer_sync_configure" => {
+            serde_json::from_value::<PeerSyncConfigureRequest>(args.clone())
                 .map_err(|error| format!("request is invalid: {error}"))?;
         }
-        "skills_backup_versions" => {
-            serde_json::from_value::<SkillsBackupVersionsRequest>(args.clone())
-                .map_err(|error| format!("request is invalid: {error}"))?;
-        }
-        "skills_backup_pull" => {
-            serde_json::from_value::<SkillsBackupPullRequest>(args.clone())
-                .map_err(|error| format!("request is invalid: {error}"))?;
-        }
-        "skills_backup_restore" => {
-            serde_json::from_value::<SkillsBackupRestoreRequest>(args.clone())
-                .map_err(|error| format!("request is invalid: {error}"))?;
-        }
-        "skills_backup_adopt" => {
-            serde_json::from_value::<SkillsBackupAdoptRequest>(args.clone())
-                .map_err(|error| format!("request is invalid: {error}"))?;
-        }
-        "skills_backup_adopt_many" => {
-            serde_json::from_value::<SkillsBackupAdoptManyRequest>(args.clone())
+        "peer_sync_test_connection" => {
+            serde_json::from_value::<PeerSyncTestConnectionRequest>(args.clone())
                 .map_err(|error| format!("request is invalid: {error}"))?;
         }
         "skills_create" => {
@@ -4937,6 +4783,7 @@ pub enum EventName {
     SkillsChanged,
     ProjectionChanged,
     ConfigChanged,
+    SyncChanged,
     TendiUpdateAvailable,
     AssistantStream,
 }
@@ -4949,6 +4796,7 @@ pub enum RuntimeEventPayload {
     SkillsChanged(SkillsChangedEvent),
     ProjectionChanged(ProjectionChangedEvent),
     ConfigChanged(ConfigChangedEvent),
+    SyncChanged(SyncChangedEvent),
     TendiUpdateAvailable(UpdateCheckResult),
     AssistantStream(AssistantStreamEvent),
 }
@@ -4963,6 +4811,7 @@ impl RuntimeEventPayload {
             Self::SkillsChanged(_) => "skills://changed",
             Self::ProjectionChanged(_) => "projection://changed",
             Self::ConfigChanged(_) => "config://changed",
+            Self::SyncChanged(_) => "sync://changed",
             Self::TendiUpdateAvailable(_) => "tendi://update-available",
             Self::AssistantStream(_) => "assistant://stream",
         }
@@ -4993,6 +4842,9 @@ impl RuntimeEventPayload {
             Self::ConfigChanged(payload) => {
                 serde_json::to_value(payload).expect("generated event payload serializes")
             }
+            Self::SyncChanged(payload) => {
+                serde_json::to_value(payload).expect("generated event payload serializes")
+            }
             Self::TendiUpdateAvailable(payload) => {
                 serde_json::to_value(payload).expect("generated event payload serializes")
             }
@@ -5013,6 +4865,7 @@ impl EventName {
             "skills://changed" => Some(Self::SkillsChanged),
             "projection://changed" => Some(Self::ProjectionChanged),
             "config://changed" => Some(Self::ConfigChanged),
+            "sync://changed" => Some(Self::SyncChanged),
             "tendi://update-available" => Some(Self::TendiUpdateAvailable),
             "assistant://stream" => Some(Self::AssistantStream),
             _ => None,
@@ -5028,6 +4881,7 @@ impl EventName {
             Self::SkillsChanged => "skills://changed",
             Self::ProjectionChanged => "projection://changed",
             Self::ConfigChanged => "config://changed",
+            Self::SyncChanged => "sync://changed",
             Self::TendiUpdateAvailable => "tendi://update-available",
             Self::AssistantStream => "assistant://stream",
         }
@@ -5346,53 +5200,33 @@ pub fn validate_result(name: &str, value: &Value) -> Result<(), String> {
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
-        "skills_backup_status" => {
-            serde_json::from_value::<SkillsBackupStatusResponse>(value.clone())
+        "peer_sync_status" => {
+            serde_json::from_value::<PeerSyncStatusResponse>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
-        "skills_backup_configure" => {
-            serde_json::from_value::<BackupConfig>(value.clone())
+        "peer_sync_configure" => {
+            serde_json::from_value::<PeerSyncStatusResponse>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
-        "skills_backup_sync" => {
-            serde_json::from_value::<SkillsBackupSyncResponse>(value.clone())
+        "peer_sync_test_connection" => {
+            serde_json::from_value::<PeerSyncTestConnectionResponse>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
-        "skills_backup_now" => {
-            serde_json::from_value::<BackupSyncReport>(value.clone())
+        "peer_sync_discover" => {
+            serde_json::from_value::<PeerSyncDiscoverResponse>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
-        "skills_backup_versions" => {
-            serde_json::from_value::<BackupVersionList>(value.clone())
+        "peer_sync_catalog" => {
+            serde_json::from_value::<PeerSyncCatalogResponse>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
-        "skills_backup_pull" => {
-            serde_json::from_value::<BackupRestoreResponse>(value.clone())
-                .map_err(|error| format!("result is invalid: {error}"))?;
-            Ok(())
-        }
-        "skills_backup_restore" => {
-            serde_json::from_value::<BackupRestoreResponse>(value.clone())
-                .map_err(|error| format!("result is invalid: {error}"))?;
-            Ok(())
-        }
-        "skills_backup_adopt" => {
-            serde_json::from_value::<BackupAdoptResponse>(value.clone())
-                .map_err(|error| format!("result is invalid: {error}"))?;
-            Ok(())
-        }
-        "skills_backup_adopt_many" => {
-            serde_json::from_value::<BackupAdoptResponse>(value.clone())
-                .map_err(|error| format!("result is invalid: {error}"))?;
-            Ok(())
-        }
-        "skills_backup_disconnect" => {
-            serde_json::from_value::<SkillsBackupDisconnectResponse>(value.clone())
+        "peer_sync_trigger" => {
+            serde_json::from_value::<PeerSyncStatusResponse>(value.clone())
                 .map_err(|error| format!("result is invalid: {error}"))?;
             Ok(())
         }
@@ -5635,6 +5469,10 @@ pub fn validate_event(event: &RuntimeEventEnvelope) -> Result<(), String> {
         }
         "config://changed" => {
             serde_json::from_value::<ConfigChangedEvent>(Value::Object(event.payload.clone()))
+                .map_err(|error| format!("event payload is invalid: {error}"))?;
+        }
+        "sync://changed" => {
+            serde_json::from_value::<SyncChangedEvent>(Value::Object(event.payload.clone()))
                 .map_err(|error| format!("event payload is invalid: {error}"))?;
         }
         "tendi://update-available" => {

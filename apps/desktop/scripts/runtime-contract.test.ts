@@ -147,7 +147,7 @@ test("wraps Tauri command requests under the named request argument", () => {
 test("omits undefined request properties before runtime validation", () => {
   const requests = [
     ["session_transcript", { path: "fixture", agent: "codex", cursor: undefined, limit: 160, knownSourceVersion: undefined }],
-    ["skills_backup_restore", { revision: "fixture", target: "fixture", scope: "global", dryRun: undefined, confirmed: true, resolutions: undefined }],
+    ["peer_sync_configure", { role: "main", listenAddr: "0.0.0.0:17890", remoteUrl: undefined, syncToken: undefined, regenerateToken: undefined, categories: undefined }],
     ["skills_add", { source: "fixture", target: "fixture", scope: "global", skills: [], copy: false, overwrite: false, visibility: "auto", dryRun: true, previewId: undefined }],
     ["open_in_editor", { path: "fixture", line: undefined }],
   ] as const;

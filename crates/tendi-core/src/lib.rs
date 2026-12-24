@@ -21,7 +21,7 @@ pub mod runtime_contract;
 pub mod session_ownership;
 pub mod session_skills;
 pub mod sessions;
-pub mod skill_backup;
+pub mod peer_sync;
 pub mod skill_lock;
 pub mod skill_marketplace;
 pub mod skill_restore;

@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 mod cancellable_job;
 mod operation_coordinator;
+mod peer_sync_runtime;
 mod preview_store;
 mod request_scheduler;
 mod rpc_admission;
@@ -40,6 +41,7 @@ pub const SKILL_UPDATE_EVENT: &str = runtime_schema::EventName::SkillsUpdates.as
 pub const SKILL_CHANGED_EVENT: &str = runtime_schema::EventName::SkillsChanged.as_str();
 pub const PROJECTION_CHANGED_EVENT: &str = runtime_schema::EventName::ProjectionChanged.as_str();
 pub const CONFIG_CHANGED_EVENT: &str = runtime_schema::EventName::ConfigChanged.as_str();
+pub const SYNC_CHANGED_EVENT: &str = runtime_schema::EventName::SyncChanged.as_str();
 const SESSION_SCAN_BATCH_SIZE: usize = 32;
 const ANALYTICS_PARTIAL_REVISION_INTERVAL: Duration = Duration::from_secs(5);
 const SESSION_WATCH_DEBOUNCE: Duration = Duration::from_millis(500);
@@ -180,6 +182,9 @@ fn runtime_event(event: &str, payload: Value) -> runtime_schema::RuntimeEventPay
         ),
         CONFIG_CHANGED_EVENT => runtime_schema::RuntimeEventPayload::ConfigChanged(
             serde_json::from_value(payload).expect("config changed event matches generated schema"),
+        ),
+        SYNC_CHANGED_EVENT => runtime_schema::RuntimeEventPayload::SyncChanged(
+            serde_json::from_value(payload).expect("sync changed event matches generated schema"),
         ),
         _ => panic!("unsupported runtime event: {event}"),
     }
@@ -461,7 +466,7 @@ struct DaemonState {
     rule_runtime: Arc<RuleRuntime>,
     session_skill_index_running: AtomicBool,
     skill_update: cancellable_job::CancellableJob,
-    backup_sync_running: AtomicBool,
+    peer_sync: Arc<peer_sync_runtime::PeerSyncRuntime>,
     add_preview: Mutex<PreviewStore<SkillAddPreview>>,
     update_preview: Mutex<PreviewStore<SkillUpdatePreview>>,
     skill_update_check: Mutex<Option<SkillUpdateCheckCache>>,
@@ -598,7 +603,7 @@ impl Daemon {
                 rule_runtime,
                 session_skill_index_running: AtomicBool::new(false),
                 skill_update: cancellable_job::CancellableJob::default(),
-                backup_sync_running: AtomicBool::new(false),
+                peer_sync: Arc::new(peer_sync_runtime::PeerSyncRuntime::default()),
                 add_preview: Mutex::new(PreviewStore::default()),
                 update_preview: Mutex::new(PreviewStore::default()),
                 skill_update_check: Mutex::new(None),
@@ -663,11 +668,17 @@ impl Daemon {
                 projection_worker,
             ]);
         daemon.initialize_config_watcher();
+        if let Ok(config) = daemon.open_store().and_then(|store| store.peer_sync_config()) {
+            if config.role != tendi_core::peer_sync::PeerSyncRole::Off {
+                daemon.state.peer_sync.restart(&daemon, config);
+            }
+        }
         daemon
     }
 
     pub fn shutdown(&self) {
         self.state.skill_update.cancel();
+        self.state.peer_sync.stop();
         self.lifecycle.shutdown_and_join();
         self.state.requests.shutdown();
         self.state.session_operations.shutdown();
@@ -3194,6 +3205,7 @@ impl Daemon {
             body,
         };
         let saved = store.save_prompt(prompt.clone()).map_err(core_error)?;
+        self.notify_local_sync_change(&[]);
         let mut value = serde_json::to_value(saved).map_err(internal_error)?;
         if let Some(object) = value.as_object_mut() {
             object.remove("body");
@@ -3209,7 +3221,12 @@ impl Daemon {
         let ids = request.ids;
         let store = self.open_store().map_err(core_error)?;
         let deleted = store.delete_prompts(&ids).map_err(core_error)?;
-        serde_json::from_value(json!({ "deleted": deleted })).map_err(internal_error)
+        if deleted > 0 {
+            self.notify_local_sync_change(&[]);
+        }
+        Ok(runtime_schema::PromptsDeleteManyResponse {
+            deleted: if deleted > 0 { ids } else { Vec::new() },
+        })
     }
 
     fn session_set_archived(
@@ -3767,414 +3784,196 @@ impl Daemon {
         Ok(targets)
     }
 
-    fn skills_backup_status(
-        &self,
-    ) -> Result<runtime_schema::SkillsBackupStatusResponse, DaemonError> {
+    fn notify_local_sync_change(&self, paths: &[PathBuf]) {
+        if !paths.is_empty() && self.state.peer_sync.all_paths_suppressed(paths) {
+            return;
+        }
+        self.state.peer_sync.notify_wake();
+    }
+
+    fn peer_sync_status(&self) -> Result<runtime_schema::PeerSyncStatusResponse, DaemonError> {
         let store = self.open_store().map_err(core_error)?;
-        let config = store.skill_backup_config().map_err(core_error)?;
-        let catalog = tendi_core::skill_backup::backup_catalog(&store, &self.state.cwd)
-            .map_err(core_error)?;
-        if store
-            .projection_status("skills", &self.state.cwd)
+        let config = store.peer_sync_config().map_err(core_error)?;
+        let items = store.list_sync_items().map_err(core_error)?;
+        let excluded_ids = store
+            .list_sync_exclusions()
             .map_err(core_error)?
-            != tendi_core::storage::ProjectionStatus::Fresh
+            .into_iter()
+            .collect::<Vec<_>>();
+        let tracked_items = items.iter().filter(|item| !item.deleted).count() as u64;
+        let activity = store.list_sync_activity(25).map_err(core_error)?;
+        let live = self.state.peer_sync.snapshot();
+        let endpoints = if config.role == tendi_core::peer_sync::PeerSyncRole::Main
+            && !config.sync_token.is_empty()
         {
-            self.schedule_projection_refresh("skills");
-        }
-        if config.is_none() {
-            return serde_json::from_value(json!({
-                "config": config,
-                "statuses": [],
-                "versions": [],
-                "catalog": catalog,
-            }))
-            .map_err(internal_error);
-        }
-        let cached_scan = store
-            .list_skills_cached_for_workspace(&self.state.cwd)
-            .map_err(core_error)?;
-        let paths = cached_scan
-            .as_ref()
-            .map(|scan| {
-                scan.skills
-                    .iter()
-                    .flat_map(|skill| skill.paths.iter().map(|path| path.path.clone()))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let mut statuses =
-            tendi_core::skill_backup::backup_statuses_for_paths(&store, &self.state.cwd, &paths)
-                .map_err(core_error)?;
-        let excluded_paths = cached_scan
-            .as_ref()
-            .map(|scan| {
-                scan.skills
-                    .iter()
-                    .flat_map(|skill| {
-                        let reason = if skill.is_system {
-                            Some("system-skill")
-                        } else {
-                            tendi_core::skills::skill_backup_exclusion_reason(&skill.paths)
-                        };
-                        skill.paths.iter().filter_map(move |path| {
-                            reason.map(|reason| (path.path.clone(), reason))
-                        })
-                    })
-                    .collect::<BTreeMap<_, _>>()
-            })
-            .unwrap_or_default();
-        for status in &mut statuses {
-            if let Some(reason) = excluded_paths.get(&status.skill_path) {
-                status.state = "excluded".to_string();
-                status.reason = Some((*reason).to_string());
-            }
-        }
-        let versions = if config.is_some() {
-            tendi_core::skill_backup::backup_versions(&store, 50).map_err(core_error)?
+            let port = live
+                .bound_addr
+                .as_deref()
+                .and_then(|addr| addr.parse::<std::net::SocketAddr>().ok())
+                .or_else(|| config.listen_addr.parse::<std::net::SocketAddr>().ok())
+                .map(|addr| addr.port())
+                .unwrap_or(17890);
+            tendi_core::peer_sync::local_sync_endpoints(port, &config.sync_token)
         } else {
             Vec::new()
         };
         serde_json::from_value(json!({
-            "config": config,
-            "statuses": statuses,
-            "versions": versions,
-            "catalog": catalog,
+            "config": {
+                "deviceId": config.device_id,
+                "role": config.role.as_str(),
+                "listenAddr": config.listen_addr,
+                "remoteUrl": config.remote_url,
+                "syncToken": config.sync_token,
+                "currentRev": config.current_rev,
+                "lastSyncedAt": config.last_synced_at,
+                "categories": config.categories,
+                "excludedIds": excluded_ids,
+            },
+            "runtime": {
+                "state": live.state,
+                "boundAddr": live.bound_addr,
+                "connectedPeers": live.connected_peers,
+                "peerDeviceId": live.peer_device_id,
+                "lastError": live.last_error,
+                "trackedItems": tracked_items,
+                "endpoints": endpoints,
+            },
+            "activity": activity,
         }))
         .map_err(internal_error)
     }
 
-    fn skills_backup_configure(
+    fn peer_sync_configure(
         &self,
-        request: runtime_schema::SkillsBackupConfigureRequest,
-    ) -> Result<runtime_schema::SkillsBackupConfigureResponse, DaemonError> {
-        required_request_text(&request.repository, "repository")?;
-        let repository = request.repository;
-        let repository_path = Path::new(&repository);
-        let is_remote = !repository_path.exists()
-            && tendi_core::skill_backup::is_remote_repository(&repository);
-        let (remote_url, checkout_path) = if is_remote {
-            let checkout_path = request
-                .checkout_path
-                .filter(|path| !path.trim().is_empty())
-                .map(PathBuf::from)
-                .unwrap_or(tendi_core::skill_backup::default_checkout_path().map_err(core_error)?);
-            (repository, checkout_path)
-        } else {
-            let requested_path = PathBuf::from(&repository);
-            let checkout_path =
-                tendi_core::skill_backup::discover_git_repository_root(&requested_path)
-                    .map_err(core_error)?
-                    .unwrap_or(requested_path);
-            (String::new(), checkout_path)
+        request: runtime_schema::PeerSyncConfigureRequest,
+    ) -> Result<runtime_schema::PeerSyncStatusResponse, DaemonError> {
+        let store = self.open_store().map_err(core_error)?;
+        let previous = store.peer_sync_config().map_err(core_error)?;
+        let role = match request.role {
+            runtime_schema::PeerSyncRole::Off => tendi_core::peer_sync::PeerSyncRole::Off,
+            runtime_schema::PeerSyncRole::Main => tendi_core::peer_sync::PeerSyncRole::Main,
+            runtime_schema::PeerSyncRole::Peer => tendi_core::peer_sync::PeerSyncRole::Peer,
         };
-        let contents = request
-            .contents
-            .map(backup_contents_from_request)
-            .unwrap_or_default();
-        let mut config = tendi_core::skill_backup::BackupConfig::new(remote_url, checkout_path);
-        config.contents = contents;
-        config.validate().map_err(core_error)?;
-        let working_directory = config
-            .checkout_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."));
-        if !config.remote_url.is_empty() {
-            tendi_core::skill_backup::validate_remote(&config.remote_url, working_directory)
-                .map_err(core_error)?;
+
+        let mut next = previous.clone();
+        next.role = role;
+        if let Some(listen_addr) = request.listen_addr {
+            let trimmed = listen_addr.trim();
+            if !trimmed.is_empty() {
+                next.listen_addr = trimmed.to_string();
+            }
         }
-        tendi_core::skill_backup::sync_checkout_for_restore(&config).map_err(core_error)?;
-        let store = self.open_store().map_err(core_error)?;
-        let config = store
-            .save_skill_backup_config(&config)
-            .map_err(core_error)?;
-        serde_json::from_value(serde_json::to_value(config).map_err(internal_error)?)
-            .map_err(internal_error)
-    }
-
-    fn skills_backup_now(&self) -> Result<runtime_schema::SkillsBackupNowResponse, DaemonError> {
-        if self.state.backup_sync_running.swap(true, Ordering::AcqRel) {
-            return Err(invalid_argument("a skill sync is already running"));
+        if let Some(remote_url) = request.remote_url {
+            let trimmed = remote_url.trim();
+            next.remote_url = if trimmed.is_empty() {
+                String::new()
+            } else {
+                tendi_core::peer_sync::normalize_remote_url(trimmed)
+                    .map_err(|error| invalid_argument(error.to_string()))?
+            };
         }
-        let report = (|| -> Result<_, DaemonError> {
-            self.refresh_backup_projections()?;
-            let store = self.open_store().map_err(core_error)?;
-            tendi_core::skill_backup::backup_now(&store, &self.state.cwd).map_err(core_error)
-        })();
-        self.state
-            .backup_sync_running
-            .store(false, Ordering::Release);
-        let report = report?;
-        serde_json::from_value(serde_json::to_value(report).map_err(internal_error)?)
-            .map_err(internal_error)
-    }
-
-    fn skills_backup_sync(&self) -> Result<runtime_schema::SkillsBackupSyncResponse, DaemonError> {
-        // Legacy clients may request a background snapshot. Publication now
-        // requires the explicit Sync action; a receiving device never pushes.
-        serde_json::from_value(json!({ "scheduled": false })).map_err(internal_error)
-    }
-
-    fn skills_backup_versions(
-        &self,
-        request: runtime_schema::SkillsBackupVersionsRequest,
-    ) -> Result<runtime_schema::SkillsBackupVersionsResponse, DaemonError> {
-        let limit = request.limit.unwrap_or(50) as usize;
-        let store = self.open_store().map_err(core_error)?;
-        let versions =
-            tendi_core::skill_backup::backup_versions(&store, limit).map_err(core_error)?;
-        serde_json::from_value(serde_json::to_value(versions).map_err(internal_error)?)
-            .map_err(internal_error)
-    }
-
-    fn skills_backup_pull(
-        &self,
-        request: runtime_schema::SkillsBackupPullRequest,
-    ) -> Result<runtime_schema::SkillsBackupPullResponse, DaemonError> {
-        let store = self.open_store().map_err(core_error)?;
-        let plan = self.prepare_backup_pull(&store, &request)?;
-        self.finish_backup_pull(request, plan)
-    }
-
-    fn prepare_backup_pull(
-        &self,
-        store: &tendi_core::storage::Store,
-        request: &runtime_schema::SkillsBackupPullRequest,
-    ) -> Result<tendi_core::skill_backup::BackupPullPlan, DaemonError> {
-        required_request_text(&request.target, "target")?;
-        required_request_text(&request.scope, "scope")?;
-        let target = request
-            .target
-            .parse::<tendi_core::SkillTarget>()
-            .map_err(core_error)?;
-        let scope = request
-            .scope
-            .parse::<tendi_core::SkillInstallScope>()
-            .map_err(core_error)?;
-        tendi_core::skill_backup::plan_backup_pull(
-            store,
-            &self.state.cwd,
-            &target,
-            scope,
-            request.revision.as_deref(),
-        )
-        .map_err(core_error)
-    }
-
-    fn finish_backup_pull(
-        &self,
-        request: runtime_schema::SkillsBackupPullRequest,
-        plan: tendi_core::skill_backup::BackupPullPlan,
-    ) -> Result<runtime_schema::SkillsBackupPullResponse, DaemonError> {
-        if request.dry_run.unwrap_or(false) {
-            return serde_json::from_value(serde_json::to_value(plan).map_err(internal_error)?)
-                .map_err(internal_error);
+        if let Some(categories) = request.categories {
+            next.categories = tendi_core::peer_sync::PeerSyncCategories {
+                skills: categories.skills,
+                mcp: categories.mcp,
+                rules: categories.rules,
+                hooks: categories.hooks,
+                prompts: categories.prompts,
+            };
         }
-        if !request.confirmed.unwrap_or(false) {
-            return Err(invalid_argument(
-                "pull requires confirmed: true after preview",
-            ));
+
+        match role {
+            tendi_core::peer_sync::PeerSyncRole::Off => {}
+            tendi_core::peer_sync::PeerSyncRole::Main => {
+                if request.regenerate_token.unwrap_or(false)
+                    || next.sync_token.trim().is_empty()
+                {
+                    next.sync_token = tendi_core::peer_sync::generate_sync_token();
+                } else if let Some(token) = request.sync_token {
+                    let trimmed = token.trim();
+                    if !trimmed.is_empty() {
+                        next.sync_token = trimmed.to_string();
+                    }
+                }
+            }
+            tendi_core::peer_sync::PeerSyncRole::Peer => {
+                if let Some(token) = request.sync_token {
+                    next.sync_token = token.trim().to_string();
+                }
+            }
         }
-        let resolutions = request
-            .resolutions
-            .unwrap_or_default()
-            .into_iter()
-            .map(
-                |resolution| tendi_core::skill_backup::BackupRestoreResolution {
-                    id: resolution.id,
-                    action: resolution.action,
-                },
-            )
-            .collect::<Vec<_>>();
-        let before = self.skill_projection_for_mutation()?;
-        let store = self.open_store().map_err(core_error)?;
-        let operations = tendi_core::skill_backup::apply_backup_pull(
-            &plan,
-            &store,
-            &self.state.cwd,
-            &resolutions,
-        )
-        .map_err(core_error)?;
-        let paths = operations
-            .iter()
-            .map(|operation| operation.target.clone())
-            .collect::<Vec<_>>();
-        self.invalidate_skill_projection(&paths)?;
-        self.invalidate_config_projections()?;
-        let rule_paths = operations
-            .iter()
-            .filter(|operation| operation.category == "rules")
-            .map(|operation| operation.target.clone())
-            .collect::<Vec<_>>();
-        if !rule_paths.is_empty() {
+
+        next.validate()
+            .map_err(|error| invalid_argument(error.to_string()))?;
+        let endpoint_changed = previous.role != next.role
+            || (next.role == tendi_core::peer_sync::PeerSyncRole::Peer
+                && previous.remote_url != next.remote_url);
+        if endpoint_changed {
+            store.clear_sync_items().map_err(core_error)?;
+            next.current_rev = 0;
+        }
+        if let Some(excluded_ids) = request.excluded_ids {
             store
-                .invalidate_projection_resources("rules", &self.state.cwd, &rule_paths, true)
+                .replace_sync_exclusions(&excluded_ids)
                 .map_err(core_error)?;
-            self.schedule_projection_refresh("rules");
         }
-        let scan = self.refresh_skill_projection(before, &[], &paths)?;
-        serde_json::from_value(json!({ "revision": plan.revision, "targetRoot": plan.target_root, "operations": operations, "updated": scan.skills })).map_err(internal_error)
+        let saved = store.save_peer_sync_config(&next).map_err(core_error)?;
+        let needs_restart = previous.role != saved.role
+            || previous.listen_addr != saved.listen_addr
+            || previous.remote_url != saved.remote_url
+            || previous.sync_token != saved.sync_token
+            || !self.state.peer_sync.is_running_for(&saved);
+        if needs_restart {
+            self.state.peer_sync.restart(self, saved);
+        } else {
+            self.state.peer_sync.notify_wake();
+        }
+        self.peer_sync_status()
     }
 
-    fn skills_backup_restore(
+    fn peer_sync_test_connection(
         &self,
-        request: runtime_schema::SkillsBackupRestoreRequest,
-    ) -> Result<runtime_schema::SkillsBackupRestoreResponse, DaemonError> {
-        required_request_text(&request.revision, "revision")?;
-        required_request_text(&request.target, "target")?;
-        required_request_text(&request.scope, "scope")?;
-        if let Some(skill_ids) = request.skill_ids.as_ref() {
-            required_request_texts(skill_ids, "skillIds")?;
+        request: runtime_schema::PeerSyncTestConnectionRequest,
+    ) -> Result<runtime_schema::PeerSyncTestConnectionResponse, DaemonError> {
+        required_request_text(&request.remote_url, "remoteUrl")?;
+        required_request_text(&request.sync_token, "syncToken")?;
+        match tendi_core::peer_sync::test_remote_connection(&request.remote_url, &request.sync_token)
+        {
+            Ok(status) => serde_json::from_value(json!({
+                "ok": true,
+                "mainDeviceId": status.device_id,
+                "currentRev": status.current_rev,
+                "error": null,
+            }))
+            .map_err(internal_error),
+            Err(error) => serde_json::from_value(json!({
+                "ok": false,
+                "mainDeviceId": null,
+                "currentRev": null,
+                "error": format!("{error:#}"),
+            }))
+            .map_err(internal_error),
         }
-        let revision = request.revision;
-        let skill_ids = request.skill_ids.unwrap_or_default();
-        let target = request
-            .target
-            .parse::<tendi_core::SkillTarget>()
-            .map_err(core_error)?;
-        let scope = request
-            .scope
-            .parse::<tendi_core::SkillInstallScope>()
-            .map_err(core_error)?;
+    }
+
+    fn peer_sync_discover(&self) -> Result<runtime_schema::PeerSyncDiscoverResponse, DaemonError> {
         let store = self.open_store().map_err(core_error)?;
-        let plan = tendi_core::skill_backup::plan_backup_restore(
-            &store,
-            &self.state.cwd,
-            &revision,
-            &skill_ids,
-            &target,
-            scope,
-        )
-        .map_err(core_error)?;
-        if request.dry_run.unwrap_or(false) {
-            return serde_json::from_value(serde_json::to_value(plan).map_err(internal_error)?)
-                .map_err(internal_error);
-        }
-        if !request.confirmed.unwrap_or(false) {
-            return Err(invalid_argument(
-                "sync restore requires confirmed: true after preview",
-            ));
-        }
-        let resolutions = request
-            .resolutions
-            .unwrap_or_default()
-            .into_iter()
-            .map(
-                |resolution| tendi_core::skill_backup::BackupRestoreResolution {
-                    id: resolution.id,
-                    action: resolution.action,
-                },
-            )
-            .collect::<Vec<_>>();
-        let before = self.skill_projection_for_mutation()?;
-        let resources = tendi_core::coordination::acquire_file_resources(
-            &tendi_core::skill_backup::backup_restore_resource_paths(&plan),
-        )
-        .map_err(core_error)?;
-        let applied =
-            tendi_core::skill_backup::apply_backup_restore_without_database(&plan, &resolutions)
-                .map_err(core_error)?;
-        let operations = applied.operations;
-        store
-            .upsert_skill_source_records_for_workspace(&self.state.cwd, &applied.source_records)
-            .map_err(core_error)?;
-        self.invalidate_skill_projection(
-            &applied
-                .source_records
-                .iter()
-                .map(|record| record.skill_path.clone())
-                .collect::<Vec<_>>(),
-        )?;
-        drop(resources);
-        let refresh_ids = Vec::new();
-        let extra_skill_dirs = operations
-            .iter()
-            .filter(|operation| operation.status == "restored")
-            .map(|operation| operation.target.clone())
-            .collect::<Vec<_>>();
-        let scan = self.refresh_skill_projection(before, &refresh_ids, &extra_skill_dirs)?;
-        let updated = skills_matching_paths(&scan.skills, &extra_skill_dirs);
-        serde_json::from_value(json!({ "operations": operations, "updated": updated }))
+        let config = store.peer_sync_config().map_err(core_error)?;
+        let mains = tendi_core::peer_sync::discover_sync_mains(&config.device_id, 17890);
+        serde_json::from_value(json!({ "mains": mains })).map_err(internal_error)
+    }
+
+    fn peer_sync_catalog(&self) -> Result<runtime_schema::PeerSyncCatalogResponse, DaemonError> {
+        let store = self.open_store().map_err(core_error)?;
+        let catalog =
+            tendi_core::peer_sync::scan_sync_catalog(&store, &self.state.cwd).map_err(core_error)?;
+        serde_json::from_value(serde_json::to_value(catalog).map_err(internal_error)?)
             .map_err(internal_error)
     }
 
-    fn skills_backup_adopt(
-        &self,
-        request: runtime_schema::SkillsBackupAdoptRequest,
-    ) -> Result<runtime_schema::SkillsBackupAdoptResponse, DaemonError> {
-        required_request_text(&request.name, "name")?;
-        required_request_text(&request.skill_path, "skillPath")?;
-        let name = request.name;
-        let skill_path = PathBuf::from(request.skill_path);
-        self.skills_backup_adopt_records(vec![(name, skill_path)])
-    }
-
-    fn skills_backup_adopt_many(
-        &self,
-        request: runtime_schema::SkillsBackupAdoptManyRequest,
-    ) -> Result<runtime_schema::SkillsBackupAdoptManyResponse, DaemonError> {
-        if request.skills.is_empty() {
-            return Err(invalid_argument("skills must not be empty"));
-        }
-        for entry in &request.skills {
-            required_request_text(&entry.name, "skills[].name")?;
-            required_request_text(&entry.skill_path, "skills[].skillPath")?;
-        }
-        let records = request
-            .skills
-            .into_iter()
-            .map(|entry| (entry.name, PathBuf::from(entry.skill_path)))
-            .collect::<Vec<_>>();
-        self.skills_backup_adopt_records(records)
-    }
-
-    fn skills_backup_adopt_records(
-        &self,
-        entries: Vec<(String, PathBuf)>,
-    ) -> Result<runtime_schema::BackupAdoptResponse, DaemonError> {
-        let before = self.skill_projection_for_mutation()?;
-        let paths = entries
-            .iter()
-            .map(|(_, path)| path.clone())
-            .collect::<Vec<_>>();
-        let resources =
-            tendi_core::coordination::acquire_file_resources(&paths).map_err(core_error)?;
-        let store = self.open_store().map_err(core_error)?;
-        let mut records = Vec::with_capacity(entries.len());
-        for (name, skill_path) in &entries {
-            records.push(
-                tendi_core::skill_backup::skill_backup_record_for_adoption(
-                    skill_path,
-                    name.clone(),
-                )
-                .map_err(core_error)?,
-            );
-        }
-        store
-            .upsert_skill_source_records_for_workspace(&self.state.cwd, &records)
-            .map_err(core_error)?;
-        self.invalidate_skill_projection(&paths)?;
-        drop(resources);
-        let refresh_ids = Vec::new();
-        let refresh_dirs = records
-            .iter()
-            .map(|record| record.skill_path.clone())
-            .collect::<Vec<_>>();
-        let scan = self.refresh_skill_projection(before, &refresh_ids, &refresh_dirs)?;
-        let updated = skills_matching_paths(&scan.skills, &refresh_dirs);
-        serde_json::from_value(json!({
-            "records": records,
-            "updated": updated,
-            "skills": updated,
-        }))
-        .map_err(internal_error)
-    }
-
-    fn skills_backup_disconnect(
-        &self,
-    ) -> Result<runtime_schema::SkillsBackupDisconnectResponse, DaemonError> {
-        let store = self.open_store().map_err(core_error)?;
-        let disconnected = store.clear_skill_backup_config().map_err(core_error)?;
-        serde_json::from_value(json!({ "disconnected": disconnected })).map_err(internal_error)
+    fn peer_sync_trigger(&self) -> Result<runtime_schema::PeerSyncStatusResponse, DaemonError> {
+        self.state.peer_sync.notify_wake();
+        self.peer_sync_status()
     }
 
     fn skills_create(
@@ -6449,14 +6248,6 @@ impl Daemon {
         }
     }
 
-    fn refresh_backup_projections(&self) -> Result<(), DaemonError> {
-        self.refresh_pending_skills()?;
-        self.rules_projection()?;
-        self.hooks_projection()?;
-        self.refresh_mcp_projection()?;
-        Ok(())
-    }
-
     fn next_preview_id(&self, kind: &str) -> Result<String, DaemonError> {
         let mut sequence = self
             .state
@@ -6862,6 +6653,7 @@ fn config_watch_loop(daemon: Daemon, receiver: Receiver<notify::Result<Event>>) 
                 json!({"error": error.message}),
             );
         }
+        daemon.notify_local_sync_change(&paths);
         for path in paths {
             match tendi_core::config::read_agent_config(&path) {
                 Ok(snapshot) => daemon.emit_event(
@@ -6924,6 +6716,7 @@ fn skill_watch_loop(daemon: Daemon, receiver: Receiver<notify::Result<Event>>) {
                 json!({ "error": error.message }),
             );
         }
+        daemon.notify_local_sync_change(&paths);
         let paths = paths
             .into_iter()
             .map(|path| path.to_string_lossy().into_owned())
@@ -6974,7 +6767,10 @@ fn rule_watch_loop(daemon: Daemon, receiver: Receiver<notify::Result<Event>>) {
                 .map_err(core_error)
         });
         match invalidated {
-            Ok(()) => daemon.schedule_projection_refresh("rules"),
+            Ok(()) => {
+                daemon.schedule_projection_refresh("rules");
+                daemon.notify_local_sync_change(&paths);
+            }
             Err(error) => tendi_core::logging::global().warn(
                 "rule projection invalidation failed",
                 json!({"paths": paths, "error": error.message}),
@@ -8067,25 +7863,6 @@ fn distribution_targets(
     ])
 }
 
-fn backup_contents_from_request(
-    contents: runtime_schema::BackupContents,
-) -> tendi_core::skill_backup::BackupContents {
-    fn selection(
-        value: runtime_schema::BackupCategorySelection,
-    ) -> tendi_core::skill_backup::BackupCategorySelection {
-        tendi_core::skill_backup::BackupCategorySelection {
-            enabled: value.enabled,
-            excluded: value.excluded,
-        }
-    }
-
-    tendi_core::skill_backup::BackupContents {
-        skills: selection(contents.skills),
-        mcp: selection(contents.mcp),
-        rules: selection(contents.rules),
-        hooks: selection(contents.hooks),
-    }
-}
 
 fn skills_runtime_value(skills: &[tendi_core::skills::SkillRecord]) -> Result<Value, DaemonError> {
     let mut value = serde_json::to_value(skills).map_err(internal_error)?;

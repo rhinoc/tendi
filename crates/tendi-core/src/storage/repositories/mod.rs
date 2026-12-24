@@ -1,6 +1,7 @@
 mod analytics;
 mod assistant;
 mod operations;
+mod peer_sync;
 mod projections;
 pub use projections::ProjectionRefreshState;
 mod projects;

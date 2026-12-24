@@ -66,6 +66,10 @@ enum Command {
         #[command(subcommand)]
         command: ListCommand,
     },
+    Sync {
+        #[command(subcommand)]
+        command: SyncCommand,
+    },
     Assistant {
         #[command(subcommand)]
         command: AssistantCommand,
@@ -94,10 +98,6 @@ enum SkillCommand {
     Targets {
         #[arg(long)]
         json: bool,
-    },
-    Sync {
-        #[command(subcommand)]
-        command: BackupCommand,
     },
     Add {
         source: String,
@@ -179,87 +179,53 @@ enum SkillCommand {
 }
 
 #[derive(Debug, Subcommand)]
-enum BackupCommand {
-    Configure {
-        remote_url: String,
-        #[arg(long)]
-        checkout: Option<std::path::PathBuf>,
-        #[arg(long)]
-        json: bool,
-    },
+enum SyncCommand {
+    /// Show peer sync configuration, live state, and recent activity.
     Status {
         #[arg(long)]
         json: bool,
     },
-    Run {
+    /// Configure this device as the sync main (authoritative node).
+    Main {
+        #[arg(long, default_value = "0.0.0.0:17890")]
+        listen: String,
+        #[arg(long)]
+        regenerate_token: bool,
         #[arg(long)]
         json: bool,
     },
-    Pull {
-        #[arg(long = "to", default_value = "shared")]
-        to: tendi_core::SkillTarget,
-        #[arg(long, default_value = "global")]
-        scope: tendi_core::SkillInstallScope,
+    /// Configure this device as a peer syncing with a main host:port or pair URI.
+    Peer {
+        /// Main address (e.g. 100.64.0.1:17890) or pair URI (tendi-sync://host:port#token).
+        remote_url: String,
         #[arg(long)]
-        dry_run: bool,
-        #[arg(long)]
-        yes: bool,
-        #[arg(long, value_enum)]
-        conflict: Option<BackupRestoreConflictArg>,
+        token: Option<String>,
         #[arg(long)]
         json: bool,
     },
-    Versions {
-        #[arg(long, default_value_t = 50)]
-        limit: usize,
+    /// Discover online main devices on the local network and Tailscale.
+    Discover {
         #[arg(long)]
         json: bool,
     },
-    Restore {
-        revision: String,
-        #[arg(long = "skill")]
-        skills: Vec<String>,
-        #[arg(long = "to", default_value = "shared")]
-        to: tendi_core::SkillTarget,
-        #[arg(long, default_value = "global")]
-        scope: tendi_core::SkillInstallScope,
-        #[arg(long)]
-        dry_run: bool,
-        #[arg(long)]
-        yes: bool,
-        #[arg(long, value_enum)]
-        conflict: Option<BackupRestoreConflictArg>,
+    /// Disable peer sync on this device.
+    Off {
         #[arg(long)]
         json: bool,
     },
-    Add {
-        path: std::path::PathBuf,
+    /// Test connectivity and token authentication against a main address.
+    Test {
+        remote_url: String,
         #[arg(long)]
-        name: Option<String>,
+        token: String,
         #[arg(long)]
         json: bool,
     },
-    Disconnect {
+    /// Nudge the daemon to reconcile immediately.
+    Now {
         #[arg(long)]
-        yes: bool,
+        json: bool,
     },
-}
-
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum BackupRestoreConflictArg {
-    Skip,
-    Replace,
-    KeepBoth,
-}
-
-impl BackupRestoreConflictArg {
-    fn action(self) -> &'static str {
-        match self {
-            Self::Skip => "skip",
-            Self::Replace => "replace",
-            Self::KeepBoth => "keep-both",
-        }
-    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -302,6 +268,13 @@ enum SessionCommand {
     Refresh {
         #[arg(long)]
         json: bool,
+    },
+    /// Aggregate session usage, cost, tools, skills, and friction metrics.
+    Stats {
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        options: session_cli::StatsArgs,
     },
     Transcript {
         #[arg(required_unless_present_any = ["current", "session"], conflicts_with_all = ["current", "session"])]
@@ -452,63 +425,6 @@ fn refresh_projection<T>(
         }
     }
     anyhow::bail!("{domain} projection changed during refresh; refresh remains pending")
-}
-
-fn refresh_backup_inventory(
-    store: &tendi_core::storage::Store,
-    cwd: &std::path::Path,
-) -> Result<()> {
-    let config = store
-        .skill_backup_config()?
-        .context("skill backup is not configured")?;
-    let project_roots = store
-        .list_projects()?
-        .into_iter()
-        .map(|project| project.root_path)
-        .collect::<Vec<_>>();
-    if config.contents.skills.enabled {
-        refresh_projection(
-            store,
-            cwd,
-            "skills",
-            || {
-                tendi_core::skills::scan_skills_for_project_roots_with_store(
-                    cwd,
-                    store,
-                    &project_roots,
-                )
-            },
-            |scan, revision| store.save_skills_for_workspace_if_revision(cwd, scan, revision),
-        )?;
-    }
-    if config.contents.mcp.enabled {
-        refresh_projection(
-            store,
-            cwd,
-            "mcp",
-            || tendi_core::mcp::scan_mcp_for_project_roots(cwd, &project_roots),
-            |scan, revision| store.save_mcp_for_workspace_if_revision(cwd, scan, revision),
-        )?;
-    }
-    if config.contents.rules.enabled {
-        refresh_projection(
-            store,
-            cwd,
-            "rules",
-            || tendi_core::rules::scan_rules_for_project_roots(cwd, &project_roots),
-            |scan, revision| store.save_rules_for_workspace_if_revision(cwd, scan, revision),
-        )?;
-    }
-    if config.contents.hooks.enabled {
-        refresh_projection(
-            store,
-            cwd,
-            "hooks",
-            || tendi_core::hooks::scan_hooks(cwd),
-            |scan, revision| store.save_hooks_for_workspace_if_revision(cwd, scan, revision),
-        )?;
-    }
-    Ok(())
 }
 
 fn refresh_session_search(
@@ -888,463 +804,6 @@ fn run_command(command: Command) -> Result<()> {
                     }
                 }
             }
-            SkillCommand::Sync { command } => match command {
-                BackupCommand::Configure {
-                    remote_url,
-                    checkout,
-                    json,
-                } => {
-                    if let Some(value) = try_daemon_json!(
-                        &cwd,
-                        skills_backup_configure,
-                        tendi_core::generated::runtime_contract::SkillsBackupConfigureRequest {
-                            repository: remote_url.clone(),
-                            checkout_path: checkout
-                                .as_ref()
-                                .map(|path| path.to_string_lossy().into_owned()),
-                            contents: None,
-                        },
-                        decode_skills_backup_configure_response
-                    )? {
-                        if json {
-                            println!("{}", serde_json::to_string_pretty(&value)?);
-                        } else {
-                            println!("Sync configured");
-                        }
-                        return Ok(());
-                    }
-                    let checkout_path =
-                        checkout.unwrap_or(tendi_core::skill_backup::default_checkout_path()?);
-                    let config =
-                        tendi_core::skill_backup::BackupConfig::new(remote_url, checkout_path);
-                    config.validate()?;
-                    let working_directory = config
-                        .checkout_path
-                        .parent()
-                        .unwrap_or_else(|| cwd.as_path());
-                    tendi_core::skill_backup::validate_remote(
-                        &config.remote_url,
-                        working_directory,
-                    )?;
-                    let store = tendi_core::storage::Store::open_default()?;
-                    let config = store.save_skill_backup_config(&config)?;
-                    if json {
-                        println!("{}", serde_json::to_string_pretty(&config)?);
-                    } else {
-                        println!("Sync configured for {}", config.remote_url);
-                    }
-                }
-                BackupCommand::Status { json } => {
-                    if let Some(value) = try_daemon_json!(
-                        &cwd,
-                        skills_backup_status,
-                        tendi_core::generated::runtime_contract::EmptyRequest {},
-                        decode_skills_backup_status_response
-                    )? {
-                        println!("{}", serde_json::to_string_pretty(&value)?);
-                        return Ok(());
-                    }
-                    let store = tendi_core::storage::Store::open_default()?;
-                    let config = store.skill_backup_config()?;
-                    let versions = if config.is_some() {
-                        tendi_core::skill_backup::backup_versions(&store, 1)?
-                    } else {
-                        Vec::new()
-                    };
-                    if json {
-                        println!(
-                            "{}",
-                            serde_json::to_string_pretty(
-                                &serde_json::json!({ "config": config, "versions": versions })
-                            )?
-                        );
-                    } else if let Some(config) = config {
-                        println!("remote: {}", config.remote_url);
-                        println!("checkout: {}", config.checkout_path.display());
-                        if let Some(version) = versions.first() {
-                            println!("latest: {} {}", version.id, version.summary);
-                        } else {
-                            println!("latest: none");
-                        }
-                    } else {
-                        println!("Sync is not configured");
-                    }
-                }
-                BackupCommand::Run { json } => {
-                    if let Some(value) = try_daemon_json!(
-                        &cwd,
-                        skills_backup_now,
-                        tendi_core::generated::runtime_contract::EmptyRequest {},
-                        decode_skills_backup_now_response
-                    )? {
-                        println!("{}", serde_json::to_string_pretty(&value)?);
-                        return Ok(());
-                    }
-                    let store = tendi_core::storage::Store::open_default()?;
-                    refresh_backup_inventory(&store, &cwd)?;
-                    let report = tendi_core::skill_backup::backup_now(&store, &cwd)?;
-                    if json {
-                        println!("{}", serde_json::to_string_pretty(&report)?);
-                    } else if let Some(commit) = report.commit {
-                        println!(
-                            "Synced {} skills and {} configuration sources ({commit})",
-                            report.manifest.skills.len(),
-                            report.manifest.artifacts.len()
-                        );
-                    } else {
-                        println!("Sync is already current");
-                    }
-                }
-                BackupCommand::Pull {
-                    to,
-                    scope,
-                    dry_run,
-                    yes,
-                    conflict,
-                    json,
-                } => {
-                    let request =
-                        tendi_core::generated::runtime_contract::SkillsBackupPullRequest {
-                            target: to.to_string(),
-                            scope: runtime_scope(scope).to_string(),
-                            dry_run: Some(true),
-                            confirmed: None,
-                            revision: None,
-                            resolutions: None,
-                        };
-                    let daemon_plan = try_daemon_request(
-                        &cwd,
-                        |runtime_client| Ok(runtime_client.skills_backup_pull(request.clone())),
-                        RuntimeClient::decode_skills_backup_pull_response,
-                    )?;
-                    if let Some(preview) = daemon_plan {
-                        if dry_run {
-                            println!("{}", serde_json::to_string_pretty(&preview)?);
-                            return Ok(());
-                        }
-                        let conflicts = preview
-                            .operations
-                            .iter()
-                            .filter(|operation| operation.status == "conflict")
-                            .collect::<Vec<_>>();
-                        if !conflicts.is_empty() && conflict.is_none() {
-                            anyhow::bail!(
-                                "pull has local conflicts; pass --conflict skip, replace, or keep-both"
-                            );
-                        }
-                        if json && !yes {
-                            anyhow::bail!("--json requires --yes for a real pull");
-                        }
-                        if !yes && !confirm("Pull the published set onto this device? [y/N] ")? {
-                            return Ok(());
-                        }
-                        let resolutions = conflict.map(|action| {
-                            conflicts
-                                .into_iter()
-                                .map(|operation| {
-                                    tendi_core::generated::runtime_contract::BackupRestoreResolution {
-                                        id: operation.id.clone(),
-                                        action: action.action().into(),
-                                    }
-                                })
-                                .collect()
-                        });
-                        let apply =
-                            tendi_core::generated::runtime_contract::SkillsBackupPullRequest {
-                                dry_run: Some(false),
-                                confirmed: Some(true),
-                                revision: preview.revision,
-                                resolutions,
-                                ..request
-                            };
-                        let result = try_daemon_request(
-                            &cwd,
-                            |runtime_client| Ok(runtime_client.skills_backup_pull(apply)),
-                            RuntimeClient::decode_skills_backup_pull_response,
-                        )?
-                        .context("daemon disappeared during pull")?;
-                        println!("{}", serde_json::to_string_pretty(&result)?);
-                    } else {
-                        let store = tendi_core::storage::Store::open_default()?;
-                        let plan = tendi_core::skill_backup::plan_backup_pull(
-                            &store, &cwd, &to, scope, None,
-                        )?;
-                        if dry_run {
-                            println!("{}", serde_json::to_string_pretty(&plan)?);
-                            return Ok(());
-                        }
-                        let conflicts = plan
-                            .operations
-                            .iter()
-                            .filter(|operation| operation.status == "conflict")
-                            .collect::<Vec<_>>();
-                        if !conflicts.is_empty() && conflict.is_none() {
-                            anyhow::bail!(
-                                "pull has local conflicts; pass --conflict skip, replace, or keep-both"
-                            );
-                        }
-                        if json && !yes {
-                            anyhow::bail!("--json requires --yes for a real pull");
-                        }
-                        if !yes && !confirm("Pull the published set onto this device? [y/N] ")? {
-                            return Ok(());
-                        }
-                        let resolutions = conflict
-                            .map(|action| {
-                                conflicts
-                                    .into_iter()
-                                    .map(|operation| {
-                                        tendi_core::skill_backup::BackupRestoreResolution {
-                                            id: operation.id.clone(),
-                                            action: action.action().into(),
-                                        }
-                                    })
-                                    .collect::<Vec<_>>()
-                            })
-                            .unwrap_or_default();
-                        let result = tendi_core::skill_backup::apply_backup_pull(
-                            &plan,
-                            &store,
-                            &cwd,
-                            &resolutions,
-                        )?;
-                        println!("{}", serde_json::to_string_pretty(&result)?);
-                    }
-                }
-                BackupCommand::Versions { limit, json } => {
-                    if let Some(value) = try_daemon_json!(
-                        &cwd,
-                        skills_backup_versions,
-                        tendi_core::generated::runtime_contract::SkillsBackupVersionsRequest {
-                            limit: Some(limit as u64)
-                        },
-                        decode_skills_backup_versions_response
-                    )? {
-                        println!("{}", serde_json::to_string_pretty(&value)?);
-                        return Ok(());
-                    }
-                    let store = tendi_core::storage::Store::open_default()?;
-                    let versions = tendi_core::skill_backup::backup_versions(&store, limit)?;
-                    if json {
-                        println!("{}", serde_json::to_string_pretty(&versions)?);
-                    } else {
-                        for version in versions {
-                            println!("{} {} {}", version.id, version.created_at, version.summary);
-                        }
-                    }
-                }
-                BackupCommand::Restore {
-                    revision,
-                    skills,
-                    to,
-                    scope,
-                    dry_run,
-                    yes,
-                    conflict,
-                    json,
-                } => {
-                    let daemon_restore_args =
-                        tendi_core::generated::runtime_contract::SkillsBackupRestoreRequest {
-                            revision: revision.clone(),
-                            skill_ids: (!skills.is_empty()).then_some(skills.clone()),
-                            target: to.to_string(),
-                            scope: runtime_scope(scope).to_string(),
-                            dry_run: Some(true),
-                            confirmed: None,
-                            resolutions: None,
-                        };
-                    if let Some(preview) = try_daemon_request(
-                        &cwd,
-                        |runtime_client| {
-                            Ok(runtime_client.skills_backup_restore(daemon_restore_args.clone()))
-                        },
-                        RuntimeClient::decode_skills_backup_restore_response,
-                    )? {
-                        let has_conflicts = preview
-                            .operations
-                            .iter()
-                            .any(|operation| operation.status == "conflict");
-                        let has_planned = preview
-                            .operations
-                            .iter()
-                            .any(|operation| operation.status == "planned");
-                        if dry_run {
-                            println!("{}", serde_json::to_string_pretty(&preview)?);
-                            return Ok(());
-                        }
-                        if json && !yes {
-                            anyhow::bail!("--json requires --yes for a real restore");
-                        }
-                        if has_conflicts && conflict.is_none() {
-                            anyhow::bail!(
-                                "restore has conflicts; pass --conflict skip, --conflict replace, or --conflict keep-both"
-                            );
-                        }
-                        if !has_planned && !has_conflicts {
-                            return Ok(());
-                        }
-                        if !yes && !confirm("Restore these sync skills? [y/N] ")? {
-                            println!("aborted");
-                            return Ok(());
-                        }
-                        let resolutions = conflict.map(|action| preview.operations.iter()
-                            .filter(|operation| operation.status == "conflict")
-                            .map(|operation| tendi_core::generated::runtime_contract::BackupRestoreResolution {
-                                id: operation.id.clone(),
-                                action: action.action().to_string(),
-                            })
-                            .collect::<Vec<_>>());
-                        let apply_args =
-                            tendi_core::generated::runtime_contract::SkillsBackupRestoreRequest {
-                                dry_run: Some(false),
-                                confirmed: Some(true),
-                                resolutions,
-                                ..daemon_restore_args
-                            };
-                        let applied = try_daemon_request(
-                            &cwd,
-                            |runtime_client| Ok(runtime_client.skills_backup_restore(apply_args)),
-                            RuntimeClient::decode_skills_backup_restore_response,
-                        )?
-                        .ok_or_else(|| anyhow::anyhow!("daemon disappeared during restore"))?;
-                        println!("{}", serde_json::to_string_pretty(&applied)?);
-                        return Ok(());
-                    }
-                    let store = tendi_core::storage::Store::open_default()?;
-                    let plan = tendi_core::skill_backup::plan_backup_restore(
-                        &store, &cwd, &revision, &skills, &to, scope,
-                    )?;
-                    if dry_run {
-                        if json {
-                            println!("{}", serde_json::to_string_pretty(&plan)?);
-                        } else {
-                            print_backup_restore_operations(&plan)?;
-                        }
-                        return Ok(());
-                    }
-                    if json && !yes {
-                        anyhow::bail!("--json requires --yes for a real restore");
-                    }
-                    if !json {
-                        print_backup_restore_operations(&plan)?;
-                    }
-                    let has_conflicts = plan
-                        .operations
-                        .iter()
-                        .any(|operation| operation.status == "conflict");
-                    let has_planned = plan
-                        .operations
-                        .iter()
-                        .any(|operation| operation.status == "planned");
-                    if has_conflicts && conflict.is_none() {
-                        anyhow::bail!(
-                            "restore has conflicts; pass --conflict skip, --conflict replace, or --conflict keep-both"
-                        );
-                    }
-                    if !has_planned && !has_conflicts {
-                        return Ok(());
-                    }
-                    if !yes && !confirm("Restore these sync skills? [y/N] ")? {
-                        println!("aborted");
-                        return Ok(());
-                    }
-                    let resolutions = conflict
-                        .map(|conflict| {
-                            plan.operations
-                                .iter()
-                                .filter(|operation| operation.status == "conflict")
-                                .map(|operation| {
-                                    tendi_core::skill_backup::BackupRestoreResolution {
-                                        id: operation.id.clone(),
-                                        action: conflict.action().to_string(),
-                                    }
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default();
-                    let applied = tendi_core::skill_backup::apply_backup_restore_without_database(
-                        &plan,
-                        &resolutions,
-                    )?;
-                    let operations = applied.operations;
-                    let snapshots =
-                        tendi_core::skills::capture_skill_snapshots(&applied.source_records)?;
-                    store.persist_skill_update_persistence_for_workspace(
-                        &cwd,
-                        &applied.source_records,
-                        &snapshots,
-                    )?;
-                    if json {
-                        println!("{}", serde_json::to_string_pretty(&operations)?);
-                    } else {
-                        for operation in operations {
-                            println!(
-                                "{} {} -> {}",
-                                operation.status,
-                                operation.name,
-                                operation.target.display()
-                            );
-                        }
-                    }
-                }
-                BackupCommand::Add { path, name, json } => {
-                    let name = name
-                        .or_else(|| {
-                            path.file_name()
-                                .and_then(|name| name.to_str())
-                                .map(str::to_string)
-                        })
-                        .ok_or_else(|| {
-                            anyhow::anyhow!("--name is required when the path has no file name")
-                        })?;
-                    if let Some(value) = try_daemon_json!(
-                        &cwd,
-                        skills_backup_adopt,
-                        tendi_core::generated::runtime_contract::SkillsBackupAdoptRequest {
-                            name: name.clone(),
-                            skill_path: path.to_string_lossy().into_owned(),
-                        },
-                        decode_skills_backup_adopt_response
-                    )? {
-                        println!("{}", serde_json::to_string_pretty(&value)?);
-                        return Ok(());
-                    }
-                    let store = tendi_core::storage::Store::open_default()?;
-                    let record =
-                        tendi_core::skill_backup::skill_backup_record_for_adoption(&path, name)?;
-                    store.persist_skill_update_persistence_for_workspace(
-                        &cwd,
-                        std::slice::from_ref(&record),
-                        &[],
-                    )?;
-                    if json {
-                        println!("{}", serde_json::to_string_pretty(&record)?);
-                    } else {
-                        println!("Added {} to sync", record.skill_name);
-                    }
-                }
-                BackupCommand::Disconnect { yes } => {
-                    if !yes && !confirm("Disconnect this machine from skill sync? [y/N] ")? {
-                        println!("aborted");
-                        return Ok(());
-                    }
-                    if let Some(value) = try_daemon_json!(
-                        &cwd,
-                        skills_backup_disconnect,
-                        tendi_core::generated::runtime_contract::EmptyRequest {},
-                        decode_skills_backup_disconnect_response
-                    )? {
-                        println!("{}", serde_json::to_string_pretty(&value)?);
-                        return Ok(());
-                    }
-                    let store = tendi_core::storage::Store::open_default()?;
-                    if store.clear_skill_backup_config()? {
-                        println!("Disconnected this machine from skill sync");
-                    } else {
-                        println!("Sync was not configured");
-                    }
-                }
-            },
             SkillCommand::Add {
                 source,
                 to,
@@ -2051,6 +1510,9 @@ fn run_command(command: Command) -> Result<()> {
                     println!("{}", serde_json::to_string(&report)?);
                 }
             }
+            SessionCommand::Stats { json, options } => {
+                session_cli::stats(&cwd, options, json)?;
+            }
             SessionCommand::Transcript {
                 path,
                 current,
@@ -2194,6 +1656,284 @@ fn run_command(command: Command) -> Result<()> {
                     println!("{}", serde_json::to_string_pretty(&report.servers)?);
                 } else {
                     print_mcp(&report.servers)?;
+                }
+            }
+        },
+        Command::Sync { command } => match command {
+            SyncCommand::Status { json } => {
+                if let Some(status) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| {
+                        Ok(runtime_client.peer_sync_status(
+                            tendi_core::generated::runtime_contract::EmptyRequest {},
+                        ))
+                    },
+                    RuntimeClient::decode_peer_sync_status_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        print_peer_sync_status(&status);
+                    }
+                    return Ok(());
+                }
+                let store = tendi_core::storage::Store::open_default()?;
+                let config = store.peer_sync_config()?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&config)?);
+                } else {
+                    println!("role: {}", config.role.as_str());
+                    println!("device: {}", config.device_id);
+                    println!("listen: {}", config.listen_addr);
+                    if !config.remote_url.is_empty() {
+                        println!("main: {}", config.remote_url);
+                    }
+                    println!("rev: {}", config.current_rev);
+                }
+            }
+            SyncCommand::Main {
+                listen,
+                regenerate_token,
+                json,
+            } => {
+                let request =
+                    tendi_core::generated::runtime_contract::PeerSyncConfigureRequest {
+                        role: tendi_core::generated::runtime_contract::PeerSyncRole::Main,
+                        listen_addr: Some(listen.clone()),
+                        remote_url: None,
+                        sync_token: None,
+                        regenerate_token: Some(regenerate_token),
+                        categories: None,
+                        excluded_ids: None,
+                    };
+                if let Some(status) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| Ok(runtime_client.peer_sync_configure(request.clone())),
+                    RuntimeClient::decode_peer_sync_configure_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        print_peer_sync_status(&status);
+                    }
+                    return Ok(());
+                }
+                let store = tendi_core::storage::Store::open_default()?;
+                let mut config = store.peer_sync_config()?;
+                config.role = tendi_core::peer_sync::PeerSyncRole::Main;
+                config.listen_addr = listen;
+                if regenerate_token || config.sync_token.is_empty() {
+                    config.sync_token = tendi_core::peer_sync::generate_sync_token();
+                }
+                let saved = store.save_peer_sync_config(&config)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&saved)?);
+                } else {
+                    println!("Main sync configured on {}", saved.listen_addr);
+                    println!("token: {}", saved.sync_token);
+                }
+            }
+            SyncCommand::Peer {
+                remote_url,
+                token,
+                json,
+            } => {
+                let (normalized, resolved_token) =
+                    if let Some((parsed_url, parsed_token)) =
+                        tendi_core::peer_sync::parse_pair_uri(&remote_url)
+                    {
+                        (parsed_url, token.unwrap_or(parsed_token))
+                    } else {
+                        let resolved_token = token.ok_or_else(|| {
+                            anyhow::anyhow!(
+                                "--token is required unless passing a tendi-sync:// pair URI"
+                            )
+                        })?;
+                        (
+                            tendi_core::peer_sync::normalize_remote_url(&remote_url)?,
+                            resolved_token,
+                        )
+                    };
+                let request =
+                    tendi_core::generated::runtime_contract::PeerSyncConfigureRequest {
+                        role: tendi_core::generated::runtime_contract::PeerSyncRole::Peer,
+                        listen_addr: None,
+                        remote_url: Some(normalized.clone()),
+                        sync_token: Some(resolved_token.clone()),
+                        regenerate_token: None,
+                        categories: None,
+                        excluded_ids: None,
+                    };
+                if let Some(status) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| Ok(runtime_client.peer_sync_configure(request.clone())),
+                    RuntimeClient::decode_peer_sync_configure_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        print_peer_sync_status(&status);
+                    }
+                    return Ok(());
+                }
+                let store = tendi_core::storage::Store::open_default()?;
+                let mut config = store.peer_sync_config()?;
+                config.role = tendi_core::peer_sync::PeerSyncRole::Peer;
+                config.remote_url = normalized;
+                config.sync_token = resolved_token;
+                let saved = store.save_peer_sync_config(&config)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&saved)?);
+                } else {
+                    println!("Peer sync configured for {}", saved.remote_url);
+                }
+            }
+            SyncCommand::Discover { json } => {
+                if let Some(resp) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| {
+                        Ok(runtime_client.peer_sync_discover(
+                            tendi_core::generated::runtime_contract::EmptyRequest {},
+                        ))
+                    },
+                    RuntimeClient::decode_peer_sync_discover_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&resp)?);
+                    } else if resp.mains.is_empty() {
+                        println!("No online main devices found");
+                    } else {
+                        for main in &resp.mains {
+                            println!("{}  {}  [{}]", main.machine_name, main.address, main.source);
+                        }
+                    }
+                    return Ok(());
+                }
+                let store = tendi_core::storage::Store::open_default()?;
+                let config = store.peer_sync_config()?;
+                let mains =
+                    tendi_core::peer_sync::discover_sync_mains(&config.device_id, 17890);
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({ "mains": mains }))?
+                    );
+                } else if mains.is_empty() {
+                    println!("No online main devices found");
+                } else {
+                    for main in &mains {
+                        println!("{}  {}  [{}]", main.machine_name, main.address, main.source);
+                    }
+                }
+            }
+            SyncCommand::Off { json } => {
+                let request =
+                    tendi_core::generated::runtime_contract::PeerSyncConfigureRequest {
+                        role: tendi_core::generated::runtime_contract::PeerSyncRole::Off,
+                        listen_addr: None,
+                        remote_url: None,
+                        sync_token: None,
+                        regenerate_token: None,
+                        categories: None,
+                        excluded_ids: None,
+                    };
+                if let Some(status) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| Ok(runtime_client.peer_sync_configure(request.clone())),
+                    RuntimeClient::decode_peer_sync_configure_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        println!("Sync disabled");
+                    }
+                    return Ok(());
+                }
+                let store = tendi_core::storage::Store::open_default()?;
+                let mut config = store.peer_sync_config()?;
+                config.role = tendi_core::peer_sync::PeerSyncRole::Off;
+                let saved = store.save_peer_sync_config(&config)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&saved)?);
+                } else {
+                    println!("Sync disabled");
+                }
+            }
+            SyncCommand::Test {
+                remote_url,
+                token,
+                json,
+            } => {
+                let request =
+                    tendi_core::generated::runtime_contract::PeerSyncTestConnectionRequest {
+                        remote_url: remote_url.clone(),
+                        sync_token: token.clone(),
+                    };
+                if let Some(resp) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| {
+                        Ok(runtime_client.peer_sync_test_connection(request.clone()))
+                    },
+                    RuntimeClient::decode_peer_sync_test_connection_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&resp)?);
+                    } else if resp.ok {
+                        println!(
+                            "Reachable ({} · rev {})",
+                            resp.main_device_id.as_deref().unwrap_or("main"),
+                            resp.current_rev.unwrap_or(0)
+                        );
+                    } else {
+                        anyhow::bail!("{}", resp.error.unwrap_or_else(|| "connection failed".into()));
+                    }
+                    return Ok(());
+                }
+                let status = tendi_core::peer_sync::test_remote_connection(&remote_url, &token)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&status)?);
+                } else {
+                    println!(
+                        "Reachable ({} · rev {})",
+                        status.device_id, status.current_rev
+                    );
+                }
+            }
+            SyncCommand::Now { json } => {
+                if let Some(status) = try_daemon_request(
+                    &cwd,
+                    |runtime_client| {
+                        Ok(runtime_client.peer_sync_trigger(
+                            tendi_core::generated::runtime_contract::EmptyRequest {},
+                        ))
+                    },
+                    RuntimeClient::decode_peer_sync_trigger_response,
+                )? {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else {
+                        print_peer_sync_status(&status);
+                    }
+                    return Ok(());
+                }
+                let store = tendi_core::storage::Store::open_default()?;
+                let db_path = tendi_core::storage::default_db_path()?;
+                let (mutations, rev, main_id) =
+                    tendi_core::peer_sync::run_peer_sync_cycle(&store, &cwd, &db_path)?;
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "mainDeviceId": main_id,
+                            "currentRev": rev,
+                            "applied": mutations.len(),
+                        }))?
+                    );
+                } else {
+                    println!(
+                        "Synced with {main_id} (rev {rev}, {} changes applied)",
+                        mutations.len()
+                    );
                 }
             }
         },
@@ -2348,27 +2088,41 @@ fn print_skill_restore_operations(
     Ok(())
 }
 
-fn print_backup_restore_operations(
-    plan: &tendi_core::skill_backup::BackupRestorePlan,
-) -> Result<()> {
-    let mut stdout = std::io::stdout().lock();
-    writeln!(stdout, "sync version: {}", plan.revision)?;
-    writeln!(stdout, "target: {}", plan.target_root.display())?;
-    for operation in &plan.operations {
-        writeln!(
-            stdout,
-            "{} {} -> {}{}",
-            operation.status,
-            operation.name,
-            operation.target.display(),
-            operation
-                .message
+fn print_peer_sync_status(
+    status: &tendi_core::generated::runtime_contract::PeerSyncStatusResponse,
+) {
+    let role_label = match status.config.role {
+        tendi_core::generated::runtime_contract::PeerSyncRole::Off => "off",
+        tendi_core::generated::runtime_contract::PeerSyncRole::Main => "main",
+        tendi_core::generated::runtime_contract::PeerSyncRole::Peer => "peer",
+    };
+    println!("role: {role_label}");
+    println!("state: {}", status.runtime.state);
+    println!("device: {}", status.config.device_id);
+    if status.config.role == tendi_core::generated::runtime_contract::PeerSyncRole::Main {
+        println!(
+            "listen: {}",
+            status
+                .runtime
+                .bound_addr
                 .as_deref()
-                .map(|message| format!(" ({message})"))
-                .unwrap_or_default(),
-        )?;
+                .unwrap_or(&status.config.listen_addr)
+        );
+        println!("token: {}", status.config.sync_token);
+        for endpoint in &status.runtime.endpoints {
+            println!("pair ({}): {}", endpoint.label, endpoint.pair_uri);
+        }
+        println!("peers: {}", status.runtime.connected_peers);
+    } else if status.config.role == tendi_core::generated::runtime_contract::PeerSyncRole::Peer {
+        println!("main: {}", status.config.remote_url);
     }
-    Ok(())
+    println!(
+        "rev: {} · items: {}",
+        status.config.current_rev, status.runtime.tracked_items
+    );
+    if let Some(error) = status.runtime.last_error.as_deref() {
+        println!("error: {error}");
+    }
 }
 
 fn print_skill_add_results(results: &[tendi_core::skills::MaterializeResult]) -> Result<()> {
@@ -2619,14 +2373,14 @@ fn run_changeset(
     }
 
     let store = tendi_core::storage::Store::open_default()?;
+    let mut file_resources = tendi_core::skills::changeset_resource_paths(&changeset);
+    file_resources.extend(skill_paths.iter().cloned());
     let _resources = tendi_core::coordination::ResourceReservation::acquire(&[
         tendi_core::coordination::ResourceRequest::named(
             store.path(),
             tendi_core::coordination::shared_projection_key("skills"),
         ),
-        tendi_core::coordination::ResourceRequest::files(
-            tendi_core::skills::changeset_resource_paths(&changeset),
-        )?,
+        tendi_core::coordination::ResourceRequest::files(file_resources)?,
     ])?;
     let materialization = tendi_core::skills::SkillWriteTransaction::prepare(skill_paths)?;
     if let Err(error) = tendi_core::skills::apply_changes(&changeset) {

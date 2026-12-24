@@ -2,52 +2,6 @@
 use super::super::*;
 
 impl Store {
-    pub(crate) fn skill_pull_receipt(
-        &self,
-        key: &str,
-    ) -> Result<Option<crate::skill_backup::PullReceipt>> {
-        let value = self
-            .conn
-            .query_row(
-                "SELECT value FROM app_settings WHERE key = ?1",
-                [key],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()?;
-        value
-            .map(|value| serde_json::from_str(&value).context("invalid sync pull receipt"))
-            .transpose()
-    }
-
-    pub fn save_skill_backup_config(
-        &self,
-        config: &crate::skill_backup::BackupConfig,
-    ) -> Result<crate::skill_backup::BackupConfig> {
-        self.with_named_write_transaction("save_skill_backup_config", |tx| {
-            config.validate()?;
-            tx.execute(
-                "INSERT INTO app_settings (key, value) VALUES ('skill_backup_config', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                params![serde_json::to_string(config)?],
-            )?;
-            Ok(config.clone())
-        })
-    }
-
-    pub fn clear_skill_backup_config(&self) -> Result<bool> {
-        self.with_named_write_transaction("clear_skill_backup_config", |tx| {
-            let disconnected = tx.execute(
-                "DELETE FROM app_settings WHERE key = 'skill_backup_config'",
-                [],
-            )? > 0;
-            tx.execute(
-                "DELETE FROM app_settings WHERE key LIKE 'skill_sync_pull:%'",
-                [],
-            )?;
-            Ok(disconnected)
-        })
-    }
-
     pub fn app_settings(&self) -> Result<AppSettings> {
         with_database_read_lock_retry(|| self.app_settings_once())
     }
@@ -297,20 +251,6 @@ impl Store {
             additional_session_roots,
             config_profiles,
         })
-    }
-
-    pub fn skill_backup_config(&self) -> Result<Option<crate::skill_backup::BackupConfig>> {
-        let value = self
-            .conn
-            .query_row(
-                "SELECT value FROM app_settings WHERE key = 'skill_backup_config'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()?;
-        value
-            .map(|value| serde_json::from_str(&value).context("invalid skill backup configuration"))
-            .transpose()
     }
 }
 

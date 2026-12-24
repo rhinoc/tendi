@@ -17,11 +17,17 @@ use crate::{sessions::SessionRecord, skills::AgentKind, time::parse_timestamp};
 pub(crate) mod cost;
 pub(crate) mod model_pricing;
 pub(crate) mod projects;
+pub mod stats;
 
 pub use cost::AnalyticsCost;
 pub use projects::{AnalyticsProjectIdentity, AnalyticsProjectUsage};
+pub use stats::{
+    SessionStats, SessionStatsAgentRow, SessionStatsOptions, SessionStatsPeriod,
+    SessionStatsProjectRow, SessionStatsSessionRow, SessionStatsSort, SessionStatsTimelineRow,
+    SessionStatsWindow,
+};
 
-pub(crate) const ANALYTICS_PARSER_VERSION: u32 = 12;
+pub(crate) const ANALYTICS_PARSER_VERSION: u32 = 13;
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1550,6 +1556,12 @@ fn add_run_summary(target: &mut AnalyticsRunSummary, source: &AnalyticsRunSummar
 }
 
 fn finalize_rank(values: BTreeMap<String, RankAccumulator>) -> Vec<AnalyticsRankItem> {
+    let mut values = finalize_rank_all(values);
+    values.truncate(20);
+    values
+}
+
+fn finalize_rank_all(values: BTreeMap<String, RankAccumulator>) -> Vec<AnalyticsRankItem> {
     let total = values.values().map(|value| value.calls).sum::<u64>();
     let mut values = values
         .into_iter()
@@ -1575,7 +1587,6 @@ fn finalize_rank(values: BTreeMap<String, RankAccumulator>) -> Vec<AnalyticsRank
             .cmp(&left.calls)
             .then_with(|| left.name.cmp(&right.name))
     });
-    values.truncate(20);
     values
 }
 
@@ -2219,19 +2230,45 @@ pub(crate) fn extract_skill_names(text: &str) -> Vec<String> {
             .position(|byte| matches!(byte, b'/' | b'"' | b'\'' | b' ' | b'\t' | b'\r' | b'\n'))
             .map(|length| name_start + length)
             .unwrap_or(bytes.len());
+        let is_directory_segment = bytes.get(name_end) == Some(&b'/');
+        let rest_contains_skill_md = is_directory_segment && {
+            let tail_end = bytes[name_end..]
+                .iter()
+                .position(|byte| matches!(byte, b'"' | b'\'' | b' ' | b'\t' | b'\r' | b'\n'))
+                .map(|length| name_end + length)
+                .unwrap_or(bytes.len());
+            normalized
+                .get(name_end..tail_end)
+                .is_some_and(|tail| tail.contains("SKILL.md"))
+        };
+        let source_tree_parent = is_source_tree_skills_parent(&normalized[..start]);
         if boundary_ok
+            && is_directory_segment
+            && (rest_contains_skill_md || !source_tree_parent)
             && name_end > name_start
             && let Some(raw) = normalized.get(name_start..name_end)
             && !raw.starts_with('.')
         {
             let name = strip_semver_suffix(raw);
-            if !name.is_empty() {
+            if !name.is_empty() && !name.contains('.') {
                 names.insert(name.to_string());
             }
         }
         offset = name_start.max(start + 1);
     }
     names.into_iter().collect()
+}
+
+fn is_source_tree_skills_parent(prefix: &str) -> bool {
+    let trimmed = prefix.trim_end_matches('/');
+    let parent = trimmed
+        .rsplit(['/', '"', '\'', ' ', '\t', '\r', '\n'])
+        .next()
+        .unwrap_or_default();
+    matches!(
+        parent,
+        "src" | "components" | "views" | "pages" | "lib" | "tests" | "__tests__" | "routes"
+    )
 }
 
 fn strip_semver_suffix(value: &str) -> &str {
