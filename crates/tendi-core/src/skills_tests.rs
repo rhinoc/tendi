@@ -25,9 +25,10 @@ use super::{
     parse_skill_file_references, plan_registry_update, plan_skill_add, plan_skill_delete_many,
     plan_skill_updates_many_for_scan_in_workspace_with_store_and_reports,
     plan_skill_visibility_at_path, prepare_skill_update_persistence,
-    rehome_canonical_skill_and_relink_projections, render_wrapper_after, sanitize_skill_dir_name,
+    rehome_canonical_skill_and_relink_projections, render_wrapper_after,
+    resolve_skill_file_reference, sanitize_skill_dir_name,
     scan_skills_without_source_database as scan_skills, select_update_path, sha256_file,
-    sha256_text, skill_backup_exclusion_reason, tendi_state_root,
+    sha256_text, skill_backup_exclusion_reason, tendi_state_root, wrapper_route_destination,
 };
 
 fn temp_dir(prefix: &str) -> PathBuf {
@@ -2986,7 +2987,7 @@ Keep this handmade intro.
 
 1. Preserve this exact workflow.
 "#;
-    let output = render_wrapper_after("lark", &[&lark_im, &lark_doc], Some(before));
+    let output = render_wrapper_after("lark", &root.join("lark"), &[&lark_im, &lark_doc], Some(before));
 
     assert!(output.contains("version: 1.0.0"));
     assert!(output.contains("description: Custom Lark router."));
@@ -3000,13 +3001,70 @@ Keep this handmade intro.
     assert!(output.contains("/old/root"));
     assert!(output.contains(WRAPPER_CATALOG_START));
     assert!(output.contains(WRAPPER_CATALOG_END));
-    assert!(
-        output.contains("- [`lark-im`](</tmp/tendi-skills/lark-im/SKILL.md>): Send Lark messages")
-    );
-    assert!(
-        output.contains("- [`lark-doc`](</tmp/tendi-skills/lark-doc/SKILL.md>): Read Lark docs")
-    );
+    assert!(output.contains("- [`lark-im`](<../lark-im/SKILL.md>): Send Lark messages"));
+    assert!(output.contains("- [`lark-doc`](<../lark-doc/SKILL.md>): Read Lark docs"));
     assert!(!output.contains("lark-old"));
+}
+
+#[test]
+fn wrapper_route_destination_is_portable_across_home_directories() {
+    let ryan_home = Path::new("/Users/ryan");
+    let rhinoc_home = Path::new("/Users/rhinoc");
+
+    // Sibling child in the same skills root uses a relative link.
+    let ryan_sibling = wrapper_route_destination(
+        &ryan_home.join(".agents/skills/lark"),
+        &ryan_home.join(".agents/skills/lark-base"),
+        Some(ryan_home),
+    );
+    let rhinoc_sibling = wrapper_route_destination(
+        &rhinoc_home.join(".agents/skills/lark"),
+        &rhinoc_home.join(".agents/skills/lark-base"),
+        Some(rhinoc_home),
+    );
+    assert_eq!(ryan_sibling, "<../lark-base/SKILL.md>");
+    assert_eq!(ryan_sibling, rhinoc_sibling);
+
+    // Child in a different global root under $HOME uses a `~/` link.
+    let ryan_cross_root = wrapper_route_destination(
+        &ryan_home.join(".agents/skills/lark"),
+        &ryan_home.join(".codex/skills/extra-skill"),
+        Some(ryan_home),
+    );
+    let rhinoc_cross_root = wrapper_route_destination(
+        &rhinoc_home.join(".agents/skills/lark"),
+        &rhinoc_home.join(".codex/skills/extra-skill"),
+        Some(rhinoc_home),
+    );
+    assert_eq!(ryan_cross_root, "<~/.codex/skills/extra-skill/SKILL.md>");
+    assert_eq!(ryan_cross_root, rhinoc_cross_root);
+
+    // Child outside both the wrapper root and $HOME keeps its full path.
+    let external = wrapper_route_destination(
+        &ryan_home.join(".agents/skills/lark"),
+        Path::new("/opt/shared-skills/custom"),
+        Some(ryan_home),
+    );
+    assert_eq!(external, "</opt/shared-skills/custom/SKILL.md>");
+}
+
+#[test]
+fn resolve_skill_file_reference_expands_tilde_and_relative_paths() {
+    let home = dirs::home_dir().expect("home dir should exist in test environment");
+    let wrapper_file = Path::new("/tmp/tendi-skills/lark/SKILL.md");
+
+    assert_eq!(
+        resolve_skill_file_reference(wrapper_file, Path::new("../lark-base/SKILL.md")),
+        Some(PathBuf::from("/tmp/tendi-skills/lark/../lark-base/SKILL.md"))
+    );
+    assert_eq!(
+        resolve_skill_file_reference(wrapper_file, Path::new("~/.codex/skills/demo/SKILL.md")),
+        Some(
+            home.join(".codex/skills/demo/SKILL.md")
+                .canonicalize()
+                .unwrap_or_else(|_| home.join(".codex/skills/demo/SKILL.md"))
+        )
+    );
 }
 
 #[test]
@@ -3045,11 +3103,23 @@ fn scan_skills_synced_refreshes_wrapper_from_child_descriptions() {
     assert!(wrapper_text.contains("Keep this intro."));
     assert!(wrapper_text.contains(WRAPPER_CATALOG_START));
     assert!(wrapper_text.contains(WRAPPER_CATALOG_END));
-    assert!(wrapper_text.contains("- [`tendi-sync-child`]"));
+    assert!(wrapper_text.contains("- [`tendi-sync-child`](<../tendi-sync-child/SKILL.md>)"));
     assert!(wrapper_text.contains("Send updated sync messages."));
     assert!(!wrapper_text.contains("Send stale sync messages."));
     assert!(!wrapper_text.contains("tags:"));
     assert!(wrapper_text.contains("1. Keep this workflow."));
+
+    // A second sync pass must be a no-op with identical bytes and preserved dependencies.
+    let second_scan = crate::skills::scan_skills_synced(&root).unwrap();
+    let wrapper_text_after_second = fs::read_to_string(wrapper_dir.join("SKILL.md")).unwrap();
+    assert_eq!(wrapper_text_after_second, wrapper_text);
+    let wrapper_second = second_scan
+        .skills
+        .iter()
+        .find(|skill| skill.name == "tendi-sync-wrapper")
+        .unwrap();
+    assert!(wrapper_second.is_wrapper);
+    assert_eq!(wrapper_second.dependencies, vec!["tendi-sync-child"]);
 
     let _ = fs::remove_dir_all(root);
 }
