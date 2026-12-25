@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     env, fs,
     io::{ErrorKind, Read},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     str::FromStr,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Instant,
@@ -1768,7 +1768,7 @@ pub fn plan_wrapper(
     let wrapper_dir = target_root.join(name);
     let wrapper_file = wrapper_dir.join("SKILL.md");
     let before = read_optional(&wrapper_file)?;
-    let after = render_wrapper_after(name, &matches, before.as_deref());
+    let after = render_wrapper_after(name, &wrapper_dir, &matches, before.as_deref());
     let before_sha256 = before.as_ref().map(|text| sha256_text(text));
 
     let mut changes = vec![FileChange {
@@ -4814,8 +4814,13 @@ fn plan_wrapper_for_matches(
     let wrapper_dir = target_root.join(name);
     let wrapper_file = wrapper_dir.join("SKILL.md");
     let before = read_optional(&wrapper_file)?;
-    let after =
-        render_wrapper_after_with_description(name, &matches, before.as_deref(), description);
+    let after = render_wrapper_after_with_description(
+        name,
+        &wrapper_dir,
+        &matches,
+        before.as_deref(),
+        description,
+    );
     let before_sha256 = before.as_ref().map(|text| sha256_text(text));
 
     let mut changes = vec![FileChange {
@@ -4878,15 +4883,8 @@ fn plan_wrapper_sync_for_ids(
                 .iter()
                 .filter_map(|route| {
                     let exact_match = route.path.as_ref().and_then(|path| {
-                        let path = if path.is_absolute() {
-                            path.clone()
-                        } else {
-                            wrapper_file
-                                .parent()
-                                .unwrap_or_else(|| Path::new("."))
-                                .join(path)
-                        };
-                        path.parent().and_then(|skill_dir| {
+                        let resolved = resolve_skill_file_reference(&wrapper_file, path)?;
+                        resolved.parent().and_then(|skill_dir| {
                             let canonical = canonical_skill_dir(skill_dir);
                             scan.skills.iter().find(|skill| {
                                 skill.name == route.name
@@ -4900,7 +4898,7 @@ fn plan_wrapper_sync_for_ids(
                 })
                 .filter(|skill| skill.name != wrapper_name)
                 .collect::<Vec<_>>();
-            let after = render_wrapper_after(&wrapper_name, &children, Some(&before));
+            let after = render_wrapper_after(&wrapper_name, &path.path, &children, Some(&before));
             if after == before {
                 continue;
             }
@@ -5287,7 +5285,9 @@ fn collect_skill_file_reference(raw: &str, refs: &mut BTreeSet<PathBuf>) {
 }
 
 fn resolve_skill_file_reference(skill_file: &Path, reference: &Path) -> Option<PathBuf> {
-    let path = if reference.is_absolute() {
+    let path = if let Ok(rest) = reference.strip_prefix("~") {
+        dirs::home_dir()?.join(rest)
+    } else if reference.is_absolute() {
         reference.to_path_buf()
     } else {
         skill_file.parent()?.join(reference)
@@ -8884,12 +8884,13 @@ impl MarkdownDoc {
     }
 }
 
-fn render_wrapper_skill(name: &str, skills: &[&SkillRecord]) -> String {
-    render_wrapper_skill_with_description(name, skills, None)
+fn render_wrapper_skill(name: &str, wrapper_dir: &Path, skills: &[&SkillRecord]) -> String {
+    render_wrapper_skill_with_description(name, wrapper_dir, skills, None)
 }
 
 fn render_wrapper_skill_with_description(
     name: &str,
+    wrapper_dir: &Path,
     skills: &[&SkillRecord],
     description: Option<&str>,
 ) -> String {
@@ -8909,7 +8910,7 @@ fn render_wrapper_skill_with_description(
         String::new(),
     ];
 
-    lines.push(render_wrapper_sections(name, skills));
+    lines.push(render_wrapper_sections(name, wrapper_dir, skills));
     lines.push("## Procedure".to_string());
     lines.push(String::new());
     lines.push("1. Pick the best route.".to_string());
@@ -8933,17 +8934,23 @@ fn render_wrapper_frontmatter(name: &str, description: &str) -> String {
     format!("---\n{}---\n", yaml)
 }
 
-fn render_wrapper_after(name: &str, skills: &[&SkillRecord], before: Option<&str>) -> String {
-    render_wrapper_after_with_description(name, skills, before, None)
+fn render_wrapper_after(
+    name: &str,
+    wrapper_dir: &Path,
+    skills: &[&SkillRecord],
+    before: Option<&str>,
+) -> String {
+    render_wrapper_after_with_description(name, wrapper_dir, skills, before, None)
 }
 
 fn render_wrapper_after_with_description(
     name: &str,
+    wrapper_dir: &Path,
     skills: &[&SkillRecord],
     before: Option<&str>,
     description: Option<&str>,
 ) -> String {
-    let sections = render_wrapper_sections(name, skills);
+    let sections = render_wrapper_sections(name, wrapper_dir, skills);
     let output = match before {
         Some(text) => replace_wrapper_route_section(text, &sections)
             .unwrap_or_else(|| format!("{}\n\n{}", text.trim_end(), sections)),
@@ -8952,9 +8959,9 @@ fn render_wrapper_after_with_description(
             .filter(|value| !value.is_empty())
             .is_none() =>
         {
-            render_wrapper_skill(name, skills)
+            render_wrapper_skill(name, wrapper_dir, skills)
         }
-        None => render_wrapper_skill_with_description(name, skills, description),
+        None => render_wrapper_skill_with_description(name, wrapper_dir, skills, description),
     };
     match description.map(str::trim).filter(|value| !value.is_empty()) {
         Some(description) if before.is_some() => replace_wrapper_description(&output, description),
@@ -9017,23 +9024,27 @@ fn yaml_string_scalar(value: &str) -> String {
         .unwrap_or_else(|_| format!("'{value}'"))
 }
 
-fn render_wrapper_sections(name: &str, skills: &[&SkillRecord]) -> String {
+fn render_wrapper_sections(name: &str, wrapper_dir: &Path, skills: &[&SkillRecord]) -> String {
     let mut lines = vec!["## Route".to_string(), String::new()];
-    lines.push(render_wrapper_route_block(name, skills));
+    lines.push(render_wrapper_route_block(name, wrapper_dir, skills));
     lines.join("\n")
 }
 
-fn render_wrapper_route_block(name: &str, skills: &[&SkillRecord]) -> String {
+fn render_wrapper_route_block(name: &str, wrapper_dir: &Path, skills: &[&SkillRecord]) -> String {
     let mut lines = vec![WRAPPER_CATALOG_START.to_string()];
+    let home = dirs::home_dir();
 
     for skill in skills {
         if skill.name == name {
             continue;
         }
         let description = skill.description.as_deref().unwrap_or("");
-        let skill_file = skill.paths.first().map(|path| path.path.join("SKILL.md"));
-        let route = match skill_file {
-            Some(path) => format!("[`{}`]({})", skill.name, markdown_link_destination(&path)),
+        let route = match pick_wrapper_child_dir(wrapper_dir, skill) {
+            Some(child_dir) => format!(
+                "[`{}`]({})",
+                skill.name,
+                wrapper_route_destination(wrapper_dir, child_dir, home.as_deref())
+            ),
             None => format!("`{}`", skill.name),
         };
         lines.push(format!("- {route}: {description}"));
@@ -9042,6 +9053,77 @@ fn render_wrapper_route_block(name: &str, skills: &[&SkillRecord]) -> String {
     lines.push(WRAPPER_CATALOG_END.to_string());
     lines.push(String::new());
     lines.join("\n")
+}
+
+fn pick_wrapper_child_dir<'a>(wrapper_dir: &Path, skill: &'a SkillRecord) -> Option<&'a Path> {
+    skill
+        .paths
+        .iter()
+        .find(|path| relative_skill_path_in_same_root(wrapper_dir, &path.path).is_some())
+        .or_else(|| skill.paths.first())
+        .map(|path| path.path.as_path())
+}
+
+fn wrapper_route_destination(
+    wrapper_dir: &Path,
+    child_skill_dir: &Path,
+    home: Option<&Path>,
+) -> String {
+    let child_skill_file = child_skill_dir.join("SKILL.md");
+    if let Some(relative) = relative_skill_path_in_same_root(wrapper_dir, child_skill_dir) {
+        return format!("<{relative}>");
+    }
+    if let Some(home) = home {
+        if let Some(tilde_path) = tilde_relative_skill_path(&child_skill_file, home) {
+            return format!("<{tilde_path}>");
+        }
+    }
+    markdown_link_destination(&child_skill_file)
+}
+
+fn relative_skill_path_in_same_root(wrapper_dir: &Path, child_skill_dir: &Path) -> Option<String> {
+    let wrapper_root = canonical_skill_dir(wrapper_dir.parent()?);
+    let child_parent = canonical_skill_dir(child_skill_dir.parent()?);
+    let child_name = child_skill_dir.file_name()?.to_str()?;
+    if child_name.is_empty() || matches!(child_name, "." | "..") {
+        return None;
+    }
+    let prefix = child_parent.strip_prefix(&wrapper_root).ok()?;
+    let mut parts = vec!["..".to_string()];
+    for component in prefix.components() {
+        let Component::Normal(segment) = component else {
+            return None;
+        };
+        parts.push(segment.to_string_lossy().into_owned());
+    }
+    parts.push(child_name.to_string());
+    parts.push("SKILL.md".to_string());
+    Some(parts.join("/"))
+}
+
+fn tilde_relative_skill_path(child_skill_file: &Path, home: &Path) -> Option<String> {
+    let relative = child_skill_file
+        .strip_prefix(home)
+        .ok()
+        .map(Path::to_path_buf)
+        .or_else(|| {
+            let canonical_home = canonical_skill_dir(home);
+            let canonical_parent = canonical_skill_dir(child_skill_file.parent()?);
+            let file_name = child_skill_file.file_name()?;
+            let relative_parent = canonical_parent.strip_prefix(&canonical_home).ok()?;
+            Some(relative_parent.join(file_name))
+        })?;
+    let mut parts = vec!["~".to_string()];
+    for component in relative.components() {
+        let Component::Normal(segment) = component else {
+            return None;
+        };
+        parts.push(segment.to_string_lossy().into_owned());
+    }
+    if parts.len() <= 1 {
+        return None;
+    }
+    Some(parts.join("/"))
 }
 
 fn markdown_link_destination(path: &Path) -> String {
