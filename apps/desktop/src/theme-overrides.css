@@ -427,6 +427,7 @@
   --agent-codex: var(--theme-green);
   --agent-cursor: var(--theme-purple);
   --agent-claude: var(--theme-accent);
+  --agent-antigravity: var(--theme-blue);
 
   --chat-user-bg: var(--theme-blue);
   --chat-user-fg: var(--theme-on-chat);

@@ -5,6 +5,7 @@ export const antigravityAgent: AgentDefinition = {
   id: "antigravity",
   aliases: ["antigravity", "antigravitycli", "agy"],
   displayName: "Antigravity",
+  trendClass: "agentAntigravity",
   icon: antigravityIcon,
   skillVisibility: false,
 };

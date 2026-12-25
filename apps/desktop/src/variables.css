@@ -198,6 +198,7 @@
   --agent-codex: oklch(0.534 0.082 155.401);
   --agent-cursor: oklch(0.489 0.124 344.276);
   --agent-claude: oklch(0.513 0.162 39.297);
+  --agent-antigravity: oklch(0.471 0.082 215.806);
 
   --chat-user-bg: oklch(0.576 0.066 199.487);
   --chat-user-fg: oklch(0.956 0.055 96.155);
@@ -470,6 +471,7 @@
   --agent-codex: oklch(0.756 0.108 137.676);
   --agent-cursor: oklch(0.705 0.098 2.189);
   --agent-claude: oklch(0.731 0.182 51.693);
+  --agent-antigravity: oklch(0.693 0.042 169.768);
 
   --chat-user-bg: oklch(0.576 0.066 199.487);
   --chat-user-fg: oklch(0.956 0.055 96.155);

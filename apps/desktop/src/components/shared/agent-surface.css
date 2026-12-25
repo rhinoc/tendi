@@ -85,3 +85,8 @@
 .agentPill.claude {
   color: var(--agent-claude);
 }
+
+.chip.antigravity,
+.agentPill.antigravity {
+  color: var(--agent-antigravity);
+}

@@ -106,7 +106,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setEntries((current) => {
       const entry = current.find((item) => item.id === id);
       if (!entry || sameToastProps(entry, props)) return current;
-      return current.map((item) => item.id === id ? { ...item, ...props } : item);
+      return current.map((item) => item.id === id ? { id, ...props } : item);
     });
   }, []);
   const unregister = useCallback((id: string) => {
