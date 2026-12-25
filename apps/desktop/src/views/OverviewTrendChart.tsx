@@ -406,7 +406,7 @@ function sessionAgentLabel(agent: string): string {
 }
 
 function sessionAgentClass(agent: string): string {
-  return agentDefinition(normalizedAgentKey(agent))?.trendClass ?? "";
+  return agentDefinition(normalizedAgentKey(agent))?.trendClass ?? "agentOther";
 }
 
 function sessionSegments(period: AnalyticsPeriod): TrendSegment[] {

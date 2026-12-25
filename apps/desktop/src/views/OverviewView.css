@@ -501,6 +501,7 @@
 .chartLegendSwatch.agentCodex { background: var(--agent-codex, var(--chart-cat-0)); }
 .chartLegendSwatch.agentClaude { background: var(--agent-claude, var(--chart-cat-1)); }
 .chartLegendSwatch.agentCursor { background: var(--agent-cursor, var(--chart-cat-2)); }
+.chartLegendSwatch.agentAntigravity { background: var(--agent-antigravity, var(--chart-cat-3)); }
 .chartLegendSwatch.agentOther { background: var(--chart-other, var(--faint)); }
 .chartLegendSwatch.statusCompleted { background: var(--tone-ok); }
 .chartLegendSwatch.statusAborted { background: var(--tone-alert); }
@@ -508,6 +509,7 @@
 .overviewTrendRungPath.agentCodex { stroke: var(--agent-codex, var(--chart-cat-0)); }
 .overviewTrendRungPath.agentClaude { stroke: var(--agent-claude, var(--chart-cat-1)); }
 .overviewTrendRungPath.agentCursor { stroke: var(--agent-cursor, var(--chart-cat-2)); }
+.overviewTrendRungPath.agentAntigravity { stroke: var(--agent-antigravity, var(--chart-cat-3)); }
 .overviewTrendRungPath.agentOther { stroke: var(--chart-other, var(--faint)); }
 .overviewTrendRungPath.statusCompleted { stroke: var(--tone-ok); }
 .overviewTrendRungPath.statusAborted { stroke: var(--tone-alert); }

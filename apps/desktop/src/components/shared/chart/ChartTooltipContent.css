@@ -69,6 +69,7 @@
 .chartTooltipDetailSwatch.agentCodex { background: var(--agent-codex, var(--chart-category-0)); }
 .chartTooltipDetailSwatch.agentClaude { background: var(--agent-claude, var(--chart-category-1)); }
 .chartTooltipDetailSwatch.agentCursor { background: var(--agent-cursor, var(--chart-category-2)); }
+.chartTooltipDetailSwatch.agentAntigravity { background: var(--agent-antigravity, var(--chart-category-3)); }
 .chartTooltipDetailSwatch.agentOther { background: var(--faint); }
 .chartTooltipDetailSwatch.statusCompleted { background: var(--tone-ok); }
 .chartTooltipDetailSwatch.statusAborted { background: var(--tone-alert); }
